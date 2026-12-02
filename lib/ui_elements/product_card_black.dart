@@ -79,38 +79,43 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Text(
-                          widget.name ?? 'No Name',
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 2,
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 14,
-                            height: 1.2,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      if (widget.has_discount)
-                        Padding(
+                      SizedBox(
+                        height: 42,
+                        child: Padding(
                           padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                           child: Text(
-                            SystemConfig.systemCurrency != null ? widget.stroked_price?.replaceAll(SystemConfig.systemCurrency!.code!, SystemConfig.systemCurrency!.symbol!) ?? '' : widget.stroked_price ?? '',
-                            textAlign: TextAlign.left,
+                            widget.name ?? 'No Name',
                             overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
+                            maxLines: 2,
                             style: TextStyle(
-                              decoration: TextDecoration.lineThrough,
-                              color: MyTheme.medium_grey,
-                              fontSize: 12,
+                              color: MyTheme.font_grey,
+                              fontSize: 14,
+                              height: 1.2,
                               fontWeight: FontWeight.w400,
                             ),
                           ),
-                        )
-                      else
-                        SizedBox(height: 8.0),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 22,
+                        child: widget.has_discount
+                            ? Padding(
+                                padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                                child: Text(
+                                  SystemConfig.systemCurrency != null ? widget.stroked_price?.replaceAll(SystemConfig.systemCurrency!.code!, SystemConfig.systemCurrency!.symbol!) ?? '' : widget.stroked_price ?? '',
+                                  textAlign: TextAlign.left,
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    decoration: TextDecoration.lineThrough,
+                                    color: MyTheme.medium_grey,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       Padding(
                         padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
                         child: Text(

@@ -227,11 +227,22 @@ var routes = GoRouter(
         ),
         GoRoute(
           path: "offers",
-          pageBuilder: (BuildContext context, GoRouterState state) => const MaterialPage(child: ShortsScreen()),
+          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
+            child: ShortsScreen(
+              url: state.uri.queryParameters['url'],
+              isVideo: state.uri.queryParameters['video'] == '1',
+            ),
+          ),
         ),
         GoRoute(
           path: "shorts",
-          pageBuilder: (BuildContext context, GoRouterState state) => const MaterialPage(child: ShortsScreen()),
+          
+          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
+            child: ShortsScreen(
+              url: state.uri.queryParameters['url'],
+              isVideo: state.uri.queryParameters['video'] == '1',
+            ),
+          ),
         ),
       ],
     ),
@@ -293,12 +304,13 @@ class _MyAppState extends State<MyApp> {
               // location from the app's router instance instead.
               final currentPath = routes.routerDelegate.currentConfiguration.uri.path;
               final isAuthRoute = currentPath == '/users/login' || currentPath == '/users/registration';
+              final isShortsRoute = currentPath == '/shorts' || currentPath == '/offers';
               final wrapped = Directionality(
                 textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
                 child: Stack(
                   children: [
                     child!,
-                    if (!isAuthRoute) const WhatsAppFloatingButton(),
+                    if (!isAuthRoute && !isShortsRoute) const WhatsAppFloatingButton(),
                   ],
                 ),
               );

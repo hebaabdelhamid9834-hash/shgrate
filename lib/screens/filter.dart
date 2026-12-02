@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
-import 'package:one_context/one_context.dart';
 
 import 'package:active_ecommerce_cms_demo_app/repositories/search_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/services/analytics_tracker_service.dart';
@@ -28,11 +27,11 @@ class WhichFilter {
 
   WhichFilter(this.option_key, this.name);
 
-  static List<WhichFilter> getWhichFilterList() {
+  static List<WhichFilter> getWhichFilterList(BuildContext context) {
     return <WhichFilter>[
-      WhichFilter('product', AppLocalizations.of(OneContext().context!)!.product_ucf),
-      WhichFilter('sellers', AppLocalizations.of(OneContext().context!)!.sellers_ucf),
-      WhichFilter('brands', AppLocalizations.of(OneContext().context!)!.brands_ucf),
+      WhichFilter('product', AppLocalizations.of(context).product_ucf),
+      WhichFilter('sellers', AppLocalizations.of(context).sellers_ucf),
+      WhichFilter('brands', AppLocalizations.of(context).brands_ucf),
     ];
   }
 }
@@ -63,7 +62,8 @@ class _FilterState extends State<Filter> {
   String? _givenSelectedFilterOptionKey; // may be it can come from another page
   String? _selectedSort = "";
 
-  final List<WhichFilter> _which_filter_list = WhichFilter.getWhichFilterList();
+  late final List<WhichFilter> _which_filter_list;
+  bool _didInitialize = false;
   List<DropdownMenuItem<WhichFilter>>? _dropdownWhichFilterItems;
   final List<dynamic> _selectedCategories = [];
   final List<dynamic> _selectedBrands = [];
@@ -88,39 +88,78 @@ class _FilterState extends State<Filter> {
   int _productPage = 1;
   int? _totalProductData = 0;
   bool _showProductLoadingContainer = false;
+  String? _productError;
 
   final List<dynamic> _brandList = [];
   bool _isBrandInitial = true;
   int _brandPage = 1;
   int? _totalBrandData = 0;
   bool _showBrandLoadingContainer = false;
+  String? _brandError;
 
   final List<dynamic> _shopList = [];
   bool _isShopInitial = true;
   int _shopPage = 1;
   int? _totalShopData = 0;
   bool _showShopLoadingContainer = false;
+  String? _shopError;
+
+  String? _filterBrandError;
+  String? _filterCategoryError;
 
   //----------------------------------------
 
-  fetchFilteredBrands() async {
-    var filteredBrandResponse = await BrandRepository().getFilterPageBrands();
-    _filterBrandList.addAll(filteredBrandResponse.brands!);
-    _filteredBrandsCalled = true;
-    setState(() {});
+  Future<void> fetchFilteredBrands() async {
+    try {
+      final filteredBrandResponse = await BrandRepository().getFilterPageBrands();
+      if (!mounted) return;
+      setState(() {
+        _filterBrandList.addAll(filteredBrandResponse.brands ?? []);
+        _filteredBrandsCalled = true;
+        _filterBrandError = null;
+      });
+    } catch (error) {
+      debugPrint('Filter brands error: $error');
+      if (!mounted) return;
+      setState(() {
+        _filteredBrandsCalled = true;
+        _filterBrandError = 'تعذر تحميل العلامات التجارية';
+      });
+    }
   }
 
-  fetchFilteredCategories() async {
-    var filteredCategoriesResponse = await CategoryRepository().getFilterPageCategories();
-    _filterCategoryList.addAll(filteredCategoriesResponse.categories!);
-    _filteredCategoriesCalled = true;
-    setState(() {});
+  Future<void> fetchFilteredCategories() async {
+    try {
+      final filteredCategoriesResponse = await CategoryRepository().getFilterPageCategories();
+      if (!mounted) return;
+      setState(() {
+        _filterCategoryList.addAll(filteredCategoriesResponse.categories ?? []);
+        _filteredCategoriesCalled = true;
+        _filterCategoryError = null;
+      });
+    } catch (error) {
+      debugPrint('Filter categories error: $error');
+      if (!mounted) return;
+      setState(() {
+        _filteredCategoriesCalled = true;
+        _filterCategoryError = 'تعذر تحميل الأقسام';
+      });
+    }
   }
 
   @override
   void initState() {
-    init();
     super.initState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didInitialize) return;
+
+    _which_filter_list = WhichFilter.getWhichFilterList(context);
+    init();
+    _didInitialize = true;
   }
 
   @override
@@ -129,6 +168,9 @@ class _FilterState extends State<Filter> {
     _productScrollController.dispose();
     _brandScrollController.dispose();
     _shopScrollController.dispose();
+    _searchController.dispose();
+    _minPriceController.dispose();
+    _maxPriceController.dispose();
     super.dispose();
   }
 
@@ -188,15 +230,35 @@ class _FilterState extends State<Filter> {
     });
   }
 
-  fetchProductData() async {
-    var productResponse = await ProductRepository()
-        .getFilteredProducts(page: _productPage, name: _searchKey, sort_key: _selectedSort, brands: _selectedBrands.join(",").toString(), categories: _selectedCategories.join(",").toString(), max: _maxPriceController.text.toString(), min: _minPriceController.text.toString());
+  Future<void> fetchProductData() async {
+    try {
+      final productResponse = await ProductRepository().getFilteredProducts(
+        page: _productPage,
+        name: _searchKey,
+        sort_key: _selectedSort,
+        brands: _selectedBrands.join(",").toString(),
+        categories: _selectedCategories.join(",").toString(),
+        max: _maxPriceController.text.toString(),
+        min: _minPriceController.text.toString(),
+      );
 
-    _productList.addAll(productResponse.products!);
-    _isProductInitial = false;
-    _totalProductData = productResponse.meta!.total;
-    _showProductLoadingContainer = false;
-    setState(() {});
+      if (!mounted) return;
+      setState(() {
+        _productList.addAll(productResponse.products ?? []);
+        _isProductInitial = false;
+        _totalProductData = productResponse.meta?.total ?? _productList.length;
+        _showProductLoadingContainer = false;
+        _productError = null;
+      });
+    } catch (error) {
+      debugPrint('Filter products error: $error');
+      if (!mounted) return;
+      setState(() {
+        _isProductInitial = false;
+        _showProductLoadingContainer = false;
+        _productError = 'تعذر تحميل المنتجات';
+      });
+    }
   }
 
   resetProductList() {
@@ -205,16 +267,30 @@ class _FilterState extends State<Filter> {
     _totalProductData = 0;
     _productPage = 1;
     _showProductLoadingContainer = false;
+    _productError = null;
     setState(() {});
   }
 
-  fetchBrandData() async {
-    var brandResponse = await BrandRepository().getBrands(page: _brandPage, name: _searchKey);
-    _brandList.addAll(brandResponse.brands!);
-    _isBrandInitial = false;
-    _totalBrandData = brandResponse.meta!.total;
-    _showBrandLoadingContainer = false;
-    setState(() {});
+  Future<void> fetchBrandData() async {
+    try {
+      final brandResponse = await BrandRepository().getBrands(page: _brandPage, name: _searchKey);
+      if (!mounted) return;
+      setState(() {
+        _brandList.addAll(brandResponse.brands ?? []);
+        _isBrandInitial = false;
+        _totalBrandData = brandResponse.meta?.total ?? _brandList.length;
+        _showBrandLoadingContainer = false;
+        _brandError = null;
+      });
+    } catch (error) {
+      debugPrint('Filter brand list error: $error');
+      if (!mounted) return;
+      setState(() {
+        _isBrandInitial = false;
+        _showBrandLoadingContainer = false;
+        _brandError = 'تعذر تحميل العلامات التجارية';
+      });
+    }
   }
 
   resetBrandList() {
@@ -223,18 +299,30 @@ class _FilterState extends State<Filter> {
     _totalBrandData = 0;
     _brandPage = 1;
     _showBrandLoadingContainer = false;
+    _brandError = null;
     setState(() {});
   }
 
-  fetchShopData() async {
-    var shopResponse = await ShopRepository().getShops(page: _shopPage, name: _searchKey);
-    _shopList.addAll(shopResponse.shops);
-    _isShopInitial = false;
-    _totalShopData = shopResponse.meta.total;
-    _showShopLoadingContainer = false;
-    //print("_shopPage:" + _shopPage.toString());
-    //print("_totalShopData:" + _totalShopData.toString());
-    setState(() {});
+  Future<void> fetchShopData() async {
+    try {
+      final shopResponse = await ShopRepository().getShops(page: _shopPage, name: _searchKey);
+      if (!mounted) return;
+      setState(() {
+        _shopList.addAll(shopResponse.shops ?? []);
+        _isShopInitial = false;
+        _totalShopData = shopResponse.meta?.total ?? _shopList.length;
+        _showShopLoadingContainer = false;
+        _shopError = null;
+      });
+    } catch (error) {
+      debugPrint('Filter shops error: $error');
+      if (!mounted) return;
+      setState(() {
+        _isShopInitial = false;
+        _showShopLoadingContainer = false;
+        _shopError = 'تعذر تحميل المتاجر';
+      });
+    }
   }
 
   reset() {
@@ -248,6 +336,7 @@ class _FilterState extends State<Filter> {
     _totalShopData = 0;
     _shopPage = 1;
     _showShopLoadingContainer = false;
+    _shopError = null;
     setState(() {});
   }
 
@@ -831,7 +920,7 @@ class _FilterState extends State<Filter> {
                               height: 100,
                               child: Center(
                                 child: Text(
-                                  AppLocalizations.of(context).no_category_is_available,
+                                  _filterCategoryError ?? (_filteredCategoriesCalled ? AppLocalizations.of(context).no_category_is_available : AppLocalizations.of(context).loading_ucf),
                                   style: TextStyle(color: MyTheme.font_grey),
                                 ),
                               ),
@@ -851,7 +940,7 @@ class _FilterState extends State<Filter> {
                               height: 100,
                               child: Center(
                                 child: Text(
-                                  AppLocalizations.of(context).no_brand_is_available,
+                                  _filterBrandError ?? (_filteredBrandsCalled ? AppLocalizations.of(context).no_brand_is_available : AppLocalizations.of(context).loading_ucf),
                                   style: TextStyle(color: MyTheme.font_grey),
                                 ),
                               ),
@@ -988,6 +1077,22 @@ class _FilterState extends State<Filter> {
     );
   }
 
+  Widget _buildListError(String message, VoidCallback onRetry) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(message, style: TextStyle(color: MyTheme.font_grey)),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text('إعادة المحاولة'),
+          ),
+        ],
+      ),
+    );
+  }
+
   buildProductScrollableList() {
     if (_isProductInitial && _productList.isEmpty) {
       return SingleChildScrollView(child: ShimmerHelper().buildProductGridShimmer(scontroller: _scrollController));
@@ -1034,10 +1139,15 @@ class _FilterState extends State<Filter> {
           ),
         ),
       );
+    } else if (_productError != null) {
+      return _buildListError(_productError!, () {
+        resetProductList();
+        fetchProductData();
+      });
     } else if (_totalProductData == 0) {
       return Center(child: Text(AppLocalizations.of(context).no_product_is_available));
     } else {
-      return Container(); // should never be happening
+      return const SizedBox.shrink();
     }
   }
 
@@ -1092,10 +1202,15 @@ class _FilterState extends State<Filter> {
           ),
         ),
       );
+    } else if (_brandError != null) {
+      return _buildListError(_brandError!, () {
+        resetBrandList();
+        fetchBrandData();
+      });
     } else if (_totalBrandData == 0) {
       return Center(child: Text(AppLocalizations.of(context).no_brand_is_available));
     } else {
-      return Container(); // should never be happening
+      return const SizedBox.shrink();
     }
   }
 
@@ -1151,10 +1266,15 @@ class _FilterState extends State<Filter> {
           ),
         ),
       );
+    } else if (_shopError != null) {
+      return _buildListError(_shopError!, () {
+        resetShopList();
+        fetchShopData();
+      });
     } else if (_totalShopData == 0) {
       return Center(child: Text(AppLocalizations.of(context).no_shop_is_available));
     } else {
-      return Container(); // should never be happening
+      return const SizedBox.shrink();
     }
   }
 }

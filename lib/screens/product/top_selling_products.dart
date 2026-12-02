@@ -17,6 +17,33 @@ class TopSellingProducts extends StatefulWidget {
 
 class _TopSellingProductsState extends State<TopSellingProducts> {
   ScrollController? _scrollController;
+  late Future<ProductMiniResponse> _bestSellingProductsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _bestSellingProductsFuture = _loadBestSellingProducts();
+  }
+
+  Future<ProductMiniResponse> _loadBestSellingProducts() async {
+    debugPrint('========== BEST SELLING PAGE REQUEST ==========', wrapWidth: 120);
+    try {
+      final response = await ProductRepository().getBestSellingProducts();
+      debugPrint(
+        'PARSED: success=${response.success}, status=${response.status}, '
+        'products=${response.products?.length ?? 0}, '
+        'total=${response.meta?.total}',
+        wrapWidth: 120,
+      );
+      debugPrint('===============================================', wrapWidth: 120);
+      return response;
+    } catch (error, stackTrace) {
+      debugPrint('ERROR: $error', wrapWidth: 120);
+      debugPrintStack(stackTrace: stackTrace);
+      debugPrint('===============================================', wrapWidth: 120);
+      rethrow;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,24 +84,34 @@ class _TopSellingProductsState extends State<TopSellingProducts> {
     );
   }
 
-  buildProductList(context) {
-    return FutureBuilder(
-      future: ProductRepository().getBestSellingProducts(),
+  Widget buildProductList(BuildContext context) {
+    return FutureBuilder<ProductMiniResponse>(
+      future: _bestSellingProductsFuture,
       builder: (context, AsyncSnapshot<ProductMiniResponse> snapshot) {
         if (snapshot.hasError) {
-          //snapshot.hasError
-          //print("product error");
-          //print(snapshot.error.toString());
-          return Container();
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'تعذر تحميل المنتجات الأكثر مبيعًا',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
         } else if (snapshot.hasData) {
-          var productResponse = snapshot.data;
-          //print(productResponse.toString());
+          final products = snapshot.data?.products ?? const <Product>[];
+          if (products.isEmpty) {
+            return const Center(
+              child: Text('لا توجد منتجات مباعة حاليًا'),
+            );
+          }
+
           return SingleChildScrollView(
             child: MasonryGridView.count(
               crossAxisCount: 2,
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
-              itemCount: productResponse!.products!.length,
+              itemCount: products.length,
               shrinkWrap: true,
               padding: EdgeInsets.only(
                 top: 20.0,
@@ -86,15 +123,15 @@ class _TopSellingProductsState extends State<TopSellingProducts> {
               itemBuilder: (context, index) {
                 // 3
                 return ProductCard(
-                  id: productResponse.products![index].id,
-                  slug: productResponse.products![index].slug!,
-                  image: productResponse.products![index].thumbnail_image,
-                  name: productResponse.products![index].name,
-                  main_price: productResponse.products![index].main_price,
-                  stroked_price: productResponse.products![index].stroked_price,
-                  has_discount: productResponse.products![index].has_discount!,
-                  discount: productResponse.products![index].discount,
-                  is_wholesale: productResponse.products![index].isWholesale,
+                  id: products[index].id,
+                  slug: products[index].slug ?? '',
+                  image: products[index].thumbnail_image,
+                  name: products[index].name,
+                  main_price: products[index].main_price,
+                  stroked_price: products[index].stroked_price,
+                  has_discount: products[index].has_discount ?? false,
+                  discount: products[index].discount,
+                  is_wholesale: products[index].isWholesale,
                 );
               },
             ),

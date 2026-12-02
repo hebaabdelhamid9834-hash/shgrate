@@ -2,7 +2,6 @@ import 'package:active_ecommerce_cms_demo_app/data_model/offer_short.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/offers_repository.dart';
-import 'package:active_ecommerce_cms_demo_app/screens/common_webview_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,8 +23,24 @@ class _ShgardeShortsSectionState extends State<ShgardeShortsSection> {
 
   Future<List<OfferShort>> _loadShorts() async {
     try {
-      return await OffersRepository().getShorts();
-    } catch (_) {
+      final shorts = await OffersRepository().getShorts();
+      debugPrint('========== HOME VIDEOS PARSED ==========', wrapWidth: 120);
+      debugPrint('COUNT: ${shorts.length}', wrapWidth: 120);
+      for (var index = 0; index < shorts.length; index++) {
+        final short = shorts[index];
+        debugPrint(
+          '[$index] id=${short.id}, title=${short.title}, '
+          'thumbnail=${short.thumbnailUrl}, video=${short.videoUrl}, web=${short.webUrl}',
+          wrapWidth: 120,
+        );
+      }
+      debugPrint('==========================================', wrapWidth: 120);
+      return shorts;
+    } catch (error, stackTrace) {
+      debugPrint('========== HOME VIDEOS ERROR ==========', wrapWidth: 120);
+      debugPrint('ERROR: $error', wrapWidth: 120);
+      debugPrintStack(stackTrace: stackTrace);
+      debugPrint('========================================', wrapWidth: 120);
       // The website is the fallback source while the mobile endpoint is empty
       // or temporarily unavailable.
       return const [];
@@ -38,20 +53,25 @@ class _ShgardeShortsSectionState extends State<ShgardeShortsSection> {
   }
 
   void _openShort(OfferShort short) {
-    final url = short.videoUrl ?? short.webUrl;
+    // Open the offer page when it is available. A raw video URL does not
+    // always render correctly inside a WebView and can result in a blank page.
+    final url = short.webUrl ?? short.videoUrl;
     if (url == null) {
       _openShorts();
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CommonWebviewScreen(
-          url: url,
-          page_name: 'Shgarde Shorts',
-        ),
-      ),
-    );
+    // Keep the page inside the GoRouter route so the app-level WhatsApp
+    // floating button is not displayed over a website that already has its
+    // own contact button.
+    final shortsUrl = Uri(
+      path: '/shorts',
+      queryParameters: {
+        'url': url,
+        if (short.webUrl == null) 'video': '1',
+      },
+    ).toString();
+    context.push(shortsUrl);
   }
 
   @override

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/home_presenter.dart';
@@ -66,15 +65,22 @@ class HomeAllProducts2 extends StatelessWidget {
         ),
       );
     } else if (homeData.allProductList.isNotEmpty) {
-      return MasonryGridView.count(
-        crossAxisCount: 2,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
+      final itemWidth = (MediaQuery.sizeOf(context).width - 36 - 14) / 2;
+
+      return GridView.builder(
         itemCount: homeData.allProductList.length,
         shrinkWrap: true,
         cacheExtent: 500,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 14,
+          // Image height + a fixed text area keeps every card the same height.
+          // The extra 4px prevents font metrics from overflowing the tile.
+          mainAxisExtent: itemWidth + 104,
+        ),
         itemBuilder: (context, index) {
           final product = homeData.allProductList[index];
           return ProductCardBlack(

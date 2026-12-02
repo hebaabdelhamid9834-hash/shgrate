@@ -1,13 +1,10 @@
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/shop_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/shop_square_card.dart';
 import 'package:flutter/material.dart';
 
-import 'package:active_ecommerce_cms_demo_app/data_model/offline_wallet_recharge_response.dart'
-    as app_language_rtl;
 import 'package:active_ecommerce_cms_demo_app/data_model/shop_response.dart';
 
 class TopSellers extends StatefulWidget {
@@ -21,19 +18,42 @@ class _TopSellersState extends State<TopSellers> {
   ScrollController? _scrollController;
   List<Shop> topSellers = [];
   bool isInit = false;
+  String? _errorMessage;
 
-  getTopSellers() async {
-    ShopResponse response = await ShopRepository().topSellers();
-    isInit = true;
-    if (response.shops != null) {
-      topSellers.addAll(response.shops!);
+  Future<void> getTopSellers() async {
+    try {
+      final response = await ShopRepository().topSellers();
+      debugPrint('========== TOP SELLERS PAGE RESPONSE ==========', wrapWidth: 120);
+      debugPrint(
+        'success=${response.success}, status=${response.status}, '
+        'sellers=${response.shops?.length ?? 0}',
+        wrapWidth: 120,
+      );
+      debugPrint('===============================================', wrapWidth: 120);
+
+      if (!mounted) return;
+      setState(() {
+        isInit = true;
+        _errorMessage = null;
+        topSellers.addAll(response.shops ?? []);
+      });
+    } catch (error, stackTrace) {
+      debugPrint('========== TOP SELLERS PAGE ERROR ==========', wrapWidth: 120);
+      debugPrint('ERROR: $error', wrapWidth: 120);
+      debugPrintStack(stackTrace: stackTrace);
+      debugPrint('============================================', wrapWidth: 120);
+
+      if (!mounted) return;
+      setState(() {
+        isInit = true;
+        _errorMessage = 'تعذر تحميل البائعين الأكثر مبيعًا';
+      });
     }
-
-    setState(() {});
   }
 
   clearAll() {
     isInit = false;
+    _errorMessage = null;
     topSellers.clear();
     setState(() {});
   }
@@ -46,9 +66,8 @@ class _TopSellersState extends State<TopSellers> {
 
   @override
   void initState() {
-    // TODO: implement initState
-    getTopSellers();
     super.initState();
+    getTopSellers();
   }
 
   @override
@@ -93,7 +112,19 @@ class _TopSellersState extends State<TopSellers> {
 
   Widget buildTopSellerList(context) {
     if (isInit) {
-      //print(productResponse.toString());
+      if (_errorMessage != null) {
+        return Center(child: Text(_errorMessage!));
+      }
+
+      if (topSellers.isEmpty) {
+        return Center(
+          child: Text(
+            'لا توجد متاجر أو بائعون في قائمة الأكثر مبيعًا حاليًا',
+            textAlign: TextAlign.center,
+          ),
+        );
+      }
+
       return GridView.builder(
         // 2
         //addAutomaticKeepAlives: true,
