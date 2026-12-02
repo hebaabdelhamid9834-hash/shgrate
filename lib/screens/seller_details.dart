@@ -1107,7 +1107,7 @@ class _FeaturedProductCardState extends State<FeaturedProductCard> {
                       else
                         SizedBox(height: 4.0),
                       Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
                         child: Text(
                           SystemConfig.systemCurrency != null
                               ? widget.main_price?.replaceAll(
