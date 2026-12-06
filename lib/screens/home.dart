@@ -15,8 +15,8 @@ import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/home_presenter.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/filter.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/flash_deal/flash_deal_list.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/product/top_selling_products.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/product/todays_deal_products.dart';
-import 'package:active_ecommerce_cms_demo_app/screens/top_sellers.dart';
 import 'package:active_ecommerce_cms_demo_app/single_banner/sincle_banner_page.dart';
 import 'package:flutter/material.dart';
 
@@ -414,7 +414,7 @@ class _HomeMenu extends StatelessWidget {
         {
           "title": AppLocalizations.of(context).top_sellers_ucf,
           "image": "assets/top_sellers.png",
-          "onTap": () => Navigator.push(context, MaterialPageRoute(builder: (context) => const TopSellers())),
+          "onTap": () => Navigator.push(context, MaterialPageRoute(builder: (context) => const TopSellingProducts())),
           "textColor": const Color(0xff263140),
         },
     ];
