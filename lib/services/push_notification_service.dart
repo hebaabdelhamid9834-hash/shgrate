@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:one_context/one_context.dart';
 
-final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+// Resolve FirebaseMessaging only after main() has initialized Firebase.
+// An eager lookup here crashes the app before Flutter can show its splash.
+FirebaseMessaging get _fcm => FirebaseMessaging.instance;
 
 const AndroidNotificationChannel channel = AndroidNotificationChannel(
   '0', // id

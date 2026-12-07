@@ -4,16 +4,7 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
-/// Default [FirebaseOptions] for use with your Firebase apps.
-///
-/// Example:
-/// ```dart
-/// import 'firebase_options.dart';
-/// // ...
-/// await Firebase.initializeApp(
-///   options: DefaultFirebaseOptions.currentPlatform,
-/// );
-/// ```
+/// Default [FirebaseOptions] for use with the Shgarde Firebase project.
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
@@ -22,6 +13,7 @@ class DefaultFirebaseOptions {
         'you can reconfigure this by running the FlutterFire CLI again.',
       );
     }
+
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
@@ -30,14 +22,9 @@ class DefaultFirebaseOptions {
       case TargetPlatform.macOS:
         return macos;
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
       case TargetPlatform.linux:
         throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for linux - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
+          'DefaultFirebaseOptions have not been configured for this platform.',
         );
       default:
         throw UnsupportedError(
@@ -47,35 +34,28 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBwpEfFQszIXSyoAzYIImAzbQBKbBC-tnQ',
-    appId: '1:522961363699:android:9b16b9899f0963b8468d86',
-    messagingSenderId: '522961363699',
-    projectId: 'jomlahcom',
-    databaseURL: 'https://jomlahcom.firebaseio.com',
-    storageBucket: 'jomlahcom.firebasestorage.app',
+    apiKey: 'AIzaSyA6Ht2WJnCUIpMxpSLOjLZ0YUYSpyaZjhk',
+    appId: '1:704380790026:android:f7bdb749356fb08a8c06f3',
+    messagingSenderId: '704380790026',
+    projectId: 'shgradenew',
+    storageBucket: 'shgradenew.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyCaIkDgdR8huAm3NSYtoL-jCDzb58Ppo00',
-    appId: '1:522961363699:ios:5e6ab71fd7df0289468d86',
-    messagingSenderId: '522961363699',
-    projectId: 'jomlahcom',
-    databaseURL: 'https://jomlahcom.firebaseio.com',
-    storageBucket: 'jomlahcom.firebasestorage.app',
-    androidClientId: '522961363699-m9is9hklednt5ipktna90c9kbisuo6d2.apps.googleusercontent.com',
-    iosClientId: '522961363699-ofn5ifhov9vh4j3lcvqdtqds939vf3jr.apps.googleusercontent.com',
-    iosBundleId: 'com.shgrade.android',
+    apiKey: 'AIzaSyBt0m5quA3UGg6qwdmdamoFKyUaNtcGaj0',
+    appId: '1:704380790026:ios:a1d211bcf7c9a94d8c06f3',
+    messagingSenderId: '704380790026',
+    projectId: 'shgradenew',
+    storageBucket: 'shgradenew.firebasestorage.app',
+    iosBundleId: 'com.shgradenew.app',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyCaIkDgdR8huAm3NSYtoL-jCDzb58Ppo00',
-    appId: '1:522961363699:ios:100d63cb5e07f095468d86',
-    messagingSenderId: '522961363699',
-    projectId: 'jomlahcom',
-    databaseURL: 'https://jomlahcom.firebaseio.com',
-    storageBucket: 'jomlahcom.firebasestorage.app',
-    androidClientId: '522961363699-m9is9hklednt5ipktna90c9kbisuo6d2.apps.googleusercontent.com',
-    iosClientId: '522961363699-o7h770bbjdosf1pcj9b8ditpbkn2dapu.apps.googleusercontent.com',
-    iosBundleId: 'com.example.activeEcommerceCmsDemoApp',
+    apiKey: 'AIzaSyBt0m5quA3UGg6qwdmdamoFKyUaNtcGaj0',
+    appId: '1:704380790026:ios:a1d211bcf7c9a94d8c06f3',
+    messagingSenderId: '704380790026',
+    projectId: 'shgradenew',
+    storageBucket: 'shgradenew.firebasestorage.app',
+    iosBundleId: 'com.shgradenew.app',
   );
 }
