@@ -61,9 +61,18 @@ import 'package:shared_value/shared_value.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  var firebaseInitialized = false;
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    firebaseInitialized = true;
+  } catch (error, stackTrace) {
+    // Firebase is optional for opening the shopping app. Keep startup alive
+    // when a Firebase configuration or native service is unavailable.
+    debugPrint('Firebase initialization failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
 
   // Initialize WebView platform based on the current platform
   // if (Platform.isAndroid) {
@@ -82,7 +91,7 @@ void main() async {
     ),
   );
 
-  runApp(SharedValue.wrapApp(MyApp()));
+  runApp(SharedValue.wrapApp(MyApp(firebaseInitialized: firebaseInitialized)));
 }
 
 var routes = GoRouter(
@@ -250,7 +259,9 @@ var routes = GoRouter(
 );
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.firebaseInitialized = false});
+
+  final bool firebaseInitialized;
 
   @override
   _MyAppState createState() => _MyAppState();
@@ -264,8 +275,10 @@ class _MyAppState extends State<MyApp> {
       final analytics = AnalyticsTrackerService.instance;
       await analytics.initialize();
 
-      if (OtherConfig.USE_PUSH_NOTIFICATION) {
+      if (OtherConfig.USE_PUSH_NOTIFICATION && widget.firebaseInitialized) {
         await PushNotificationService().initialise();
+      } else if (OtherConfig.USE_PUSH_NOTIFICATION) {
+        debugPrint('Push notifications disabled because Firebase is unavailable.');
       }
 
       // Keep the iOS ATT dialog separate from the notification permission
