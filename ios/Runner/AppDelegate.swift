@@ -4,7 +4,7 @@ import GoogleMaps
 import TikTokBusinessSDK
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private static let analyticsChannel = "shgarde/marketing_analytics"
   private var tikTokInitialized = false
 
@@ -13,12 +13,17 @@ import TikTokBusinessSDK
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GMSServices.provideAPIKey("AIzaSyACtt1uT3NDCjqCAQtJwMDEx66R095M24M")
-    GeneratedPluginRegistrant.register(with: self)
-
     initializeTikTok()
-    configureAnalyticsChannel()
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // Flutter creates the engine through FlutterSceneDelegate after the app has
+  // adopted the iOS scene lifecycle. Register plugins and app channels on the
+  // implicit engine instead of the old UIApplicationDelegate registry.
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    configureAnalyticsChannel(with: engineBridge.applicationRegistrar.messenger())
   }
 
   private func initializeTikTok() -> Bool {
@@ -50,14 +55,10 @@ import TikTokBusinessSDK
     return true
   }
 
-  private func configureAnalyticsChannel() {
-    guard let controller = window?.rootViewController as? FlutterViewController else {
-      return
-    }
-
+  private func configureAnalyticsChannel(with messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
       name: AppDelegate.analyticsChannel,
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
 
     channel.setMethodCallHandler { [weak self] call, result in
