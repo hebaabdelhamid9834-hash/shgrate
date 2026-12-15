@@ -40,70 +40,109 @@ class ProductCardBlack extends StatefulWidget {
 class _ProductCardBlackState extends State<ProductCardBlack> {
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) {
-              return widget.identifier == 'auction' ? AuctionProductsDetails(slug: widget.slug) : ProductDetails(slug: widget.slug);
-            },
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
+    final formattedStrokedPrice = SystemConfig.systemCurrency != null
+        ? widget.stroked_price?.replaceAll(
+                SystemConfig.systemCurrency!.code!,
+                SystemConfig.systemCurrency!.symbol!,
+              ) ??
+            ''
+        : widget.stroked_price ?? '';
+    final formattedMainPrice = SystemConfig.systemCurrency != null
+        ? widget.main_price?.replaceAll(
+                SystemConfig.systemCurrency!.code!,
+                SystemConfig.systemCurrency!.symbol!,
+              ) ??
+            ''
+        : widget.main_price ?? '';
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 8,
+            spreadRadius: 0,
+            offset: const Offset(0, 3),
           ),
-        );
-      },
-      child: Container(
-        //decoration: BoxDecorations.buildBoxDecoration_1(),
-        //decoration: BoxDecoration(color: Color(0xffF6F5FA)),
-        child: Stack(
-          children: [
-            Column(
-              children: <Widget>[
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ClipRRect(
-                      clipBehavior: Clip.hardEdge,
-                      borderRadius: BorderRadius.circular(10),
-                      child: FadeInImage.assetNetwork(
-                        placeholder: 'assets/placeholder.png',
-                        image: widget.image ?? 'assets/placeholder.png',
-                        fit: BoxFit.cover,
+        ],
+      ),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) {
+                  return widget.identifier == 'auction'
+                      ? AuctionProductsDetails(slug: widget.slug)
+                      : ProductDetails(slug: widget.slug);
+                },
+              ),
+            );
+          },
+          child: Stack(
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ClipRRect(
+                        clipBehavior: Clip.hardEdge,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(12),
+                        ),
+                        child: FadeInImage.assetNetwork(
+                          placeholder: 'assets/placeholder.png',
+                          image: widget.image ?? 'assets/placeholder.png',
+                          fit: BoxFit.cover,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder.png',
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: 42,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          height: 36 * textScale,
                           child: Text(
                             widget.name ?? 'No Name',
                             overflow: TextOverflow.ellipsis,
                             maxLines: 2,
-                            style: TextStyle(
+                            textAlign: TextAlign.start,
+                            style: const TextStyle(
                               color: MyTheme.font_grey,
-                              fontSize: 14,
-                              height: 1.2,
-                              fontWeight: FontWeight.w400,
+                              fontSize: 13,
+                              height: 1.25,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
-                      ),
-                      SizedBox(
-                        height: 22,
-                        child: widget.has_discount
-                            ? Padding(
-                                padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-                                child: Text(
-                                  SystemConfig.systemCurrency != null ? widget.stroked_price?.replaceAll(SystemConfig.systemCurrency!.code!, SystemConfig.systemCurrency!.symbol!) ?? '' : widget.stroked_price ?? '',
-                                  textAlign: TextAlign.left,
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          height: 18 * textScale,
+                          child: widget.has_discount
+                              ? Text(
+                                  formattedStrokedPrice,
+                                  textDirection: TextDirection.ltr,
+                                  textAlign: TextAlign.start,
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
                                   style: TextStyle(
@@ -111,80 +150,79 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                                     color: MyTheme.medium_grey,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w400,
+                                    height: 1.2,
                                   ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: Text(
-                          SystemConfig.systemCurrency != null ? widget.main_price?.replaceAll(SystemConfig.systemCurrency!.code!, SystemConfig.systemCurrency!.symbol!) ?? '' : widget.main_price ?? '',
-                          textAlign: TextAlign.left,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          formattedMainPrice,
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.start,
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Color(0xff000000),
-                            fontSize: 16,
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w700,
+                            height: 1.2,
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.topRight,
+                ],
+              ),
+              PositionedDirectional(
+                top: 8,
+                start: 8,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (widget.has_discount)
+                    if (widget.has_discount && (widget.discount?.isNotEmpty ?? false))
                       Container(
-                        // padding:
-                        //     EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        height: 20, width: 48,
-                        margin: EdgeInsets.only(top: 8, right: 8, bottom: 15), // Adjusted margin
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        margin: const EdgeInsets.only(bottom: 6),
                         decoration: BoxDecoration(
                           color: const Color(0xffe62e04),
                           borderRadius: BorderRadius.circular(10),
-                          boxShadow: [
+                          boxShadow: const [
                             BoxShadow(
-                              color: const Color(0x14000000),
+                              color: Color(0x14000000),
                               offset: Offset(-1, 1),
                               blurRadius: 1,
                             ),
                           ],
                         ),
-                        child: Center(
-                          child: Text(
-                            widget.discount ?? '',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              height: 1.8,
-                            ),
-                            textHeightBehavior: TextHeightBehavior(applyHeightToFirstAscent: false),
-                            softWrap: false,
+                        child: Text(
+                          widget.discount ?? '',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
                           ),
+                          softWrap: false,
                         ),
                       ),
-                    if (whole_sale_addon_installed.$ && widget.isWholesale!)
+                    if (whole_sale_addon_installed.$ && (widget.isWholesale ?? false))
                       Container(
-                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.blueGrey,
-                          borderRadius: BorderRadius.only(
-                            topRight: Radius.circular(6),
-                            bottomLeft: Radius.circular(6),
-                          ),
-                          boxShadow: [
+                          borderRadius: BorderRadius.circular(6),
+                          boxShadow: const [
                             BoxShadow(
-                              color: const Color(0x14000000),
+                              color: Color(0x14000000),
                               offset: Offset(-1, 1),
                               blurRadius: 1,
                             ),
@@ -192,21 +230,20 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                         ),
                         child: Text(
                           AppLocalizations.of(context).Wholesale,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 10,
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
-                            height: 1.8,
+                            height: 1.2,
                           ),
-                          textHeightBehavior: TextHeightBehavior(applyHeightToFirstAscent: false),
                           softWrap: false,
                         ),
                       ),
                   ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

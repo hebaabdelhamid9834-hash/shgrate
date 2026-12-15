@@ -234,65 +234,107 @@ class MiniProductCard extends StatefulWidget {
 class _MiniProductCardState extends State<MiniProductCard> {
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () {
-        Navigator.push(context, MaterialPageRoute(builder: (context) {
-          return ProductDetails(
-            slug: widget.slug,
-          );
-        }));
-      },
-      child: SizedBox(
-        width: 140,
-        //  decoration: BoxDecorations.buildBoxDecoration_1(),
+    final formattedPrice = SystemConfig.systemCurrency != null
+        ? (widget.main_price ?? '').replaceAll(
+            SystemConfig.systemCurrency!.code!,
+            SystemConfig.systemCurrency!.symbol!,
+          )
+        : (widget.main_price ?? '');
 
-        child: Stack(children: [
-          Column(
+    return SizedBox(
+      width: 140,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 8,
+              spreadRadius: 0,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (context) {
+                return ProductDetails(
+                  slug: widget.slug,
+                );
+              }));
+            },
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 AspectRatio(
-                  aspectRatio: 1,
+                  aspectRatio: 1.12,
                   child: SizedBox(
-                      width: double.infinity,
-                      child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: FadeInImage.assetNetwork(
-                            placeholder: 'assets/placeholder.png',
-                            image: widget.image!,
-                            fit: BoxFit.cover,
-                          ))),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(8, 12, 8, 6),
-                  child: Text(
-                    widget.name!,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
-                    style: TextStyle(
-                        color: MyTheme.font_grey_Light,
-                        fontSize: 12,
-                        height: 1.2,
-                        fontWeight: FontWeight.w400),
+                    width: double.infinity,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(12),
+                      ),
+                      child: FadeInImage.assetNetwork(
+                        placeholder: 'assets/placeholder.png',
+                        image: widget.image ?? '',
+                        fit: BoxFit.cover,
+                        imageErrorBuilder: (_, __, ___) => Image.asset(
+                          'assets/placeholder.png',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(8, 0, 8, 0),
-                  child: Text(
-                    SystemConfig.systemCurrency != null
-                        ? widget.main_price!.replaceAll(
-                            SystemConfig.systemCurrency!.code!,
-                            SystemConfig.systemCurrency!.symbol!)
-                        : widget.main_price!,
-                    maxLines: 1,
-                    style: TextStyle(
-                        color: Color(0xff000000),
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold),
+                  padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: 30,
+                        child: Text(
+                          widget.name ?? '',
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 2,
+                          textAlign: TextAlign.start,
+                          style: const TextStyle(
+                            color: MyTheme.font_grey_Light,
+                            fontSize: 12,
+                            height: 1.25,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        formattedPrice,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.start,
+                        style: const TextStyle(
+                          color: Color(0xff000000),
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ]),
-        ]),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

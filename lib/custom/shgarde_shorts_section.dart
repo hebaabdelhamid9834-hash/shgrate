@@ -1,5 +1,6 @@
 import 'package:active_ecommerce_cms_demo_app/data_model/offer_short.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/offers_repository.dart';
 import 'package:flutter/material.dart';
@@ -81,12 +82,12 @@ class _ShgardeShortsSectionState extends State<ShgardeShortsSection> {
     final seeAll = isRtl ? 'عرض الكل' : 'View all';
 
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 14),
+      padding: const EdgeInsets.only(top: 14, bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 18, 10),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 8, 8),
             child: Row(
               children: [
                 Expanded(
@@ -95,12 +96,24 @@ class _ShgardeShortsSectionState extends State<ShgardeShortsSection> {
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
+                      height: 1.3,
                     ),
                   ),
                 ),
                 TextButton(
                   onPressed: _openShorts,
-                  child: Text(seeAll),
+                  style: TextButton.styleFrom(
+                    foregroundColor: MyTheme.accent_color,
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: Text(
+                    seeAll,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -120,9 +133,11 @@ class _ShgardeShortsSectionState extends State<ShgardeShortsSection> {
               return SizedBox(
                 height: 205,
                 child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   scrollDirection: Axis.horizontal,
-                  reverse: isRtl,
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
                   itemCount: shorts.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 12),
                   itemBuilder: (context, index) => _ShortCard(
@@ -147,12 +162,14 @@ class _ShortCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        width: 145,
-        child: ClipRRect(
+    return SizedBox(
+      width: 142,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(14),
           child: Stack(
             fit: StackFit.expand,
@@ -163,27 +180,45 @@ class _ShortCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xCC000000)],
+                    stops: [0.0, 0.45, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      Colors.transparent,
+                      Color(0xCC000000),
+                    ],
                   ),
                 ),
               ),
-              const Center(
-                child: Icon(
-                  Icons.play_circle_fill,
-                  color: Colors.white,
-                  size: 42,
+              Center(
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.24),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.play_circle_fill,
+                      color: Colors.white,
+                      size: 40,
+                    ),
+                  ),
                 ),
               ),
               Align(
-                alignment: Alignment.bottomCenter,
+                alignment: AlignmentDirectional.bottomStart,
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Text(
                     short.title?.isNotEmpty == true ? short.title! : 'Shgarde',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.start,
                     style: const TextStyle(
                       color: Colors.white,
+                      fontSize: 12.5,
+                      height: 1.3,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -209,7 +244,8 @@ class _ShortImage extends StatelessWidget {
       url!,
       fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => const _ShortPlaceholder(),
-      loadingBuilder: (context, child, progress) => progress == null ? child : const _ShortPlaceholder(),
+      loadingBuilder: (context, child, progress) =>
+          progress == null ? child : const _ShortPlaceholder(),
     );
   }
 }
@@ -241,52 +277,67 @@ class _EmptyShortsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 150,
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              colors: [Color(0xff0b79bf), Color(0xff075183)],
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: 136,
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                colors: [Color(0xff0b79bf), Color(0xff075183)],
+              ),
             ),
-          ),
-          child: Row(
-            textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-            children: [
-              const Icon(
-                Icons.play_circle_fill,
-                color: Colors.white,
-                size: 52,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: isRtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isRtl ? 'شاهد عروض شقردي بالفيديو' : 'Watch Shgarde video offers',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      isRtl ? 'اضغط للمشاهدة' : 'Tap to watch',
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ],
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.play_circle_fill,
+                  color: Colors.white,
+                  size: 48,
                 ),
-              ),
-              const Icon(Icons.arrow_forward_ios, color: Colors.white),
-            ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isRtl ? 'شاهد عروض شقردي بالفيديو' : 'Watch Shgarde video offers',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          height: 1.3,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isRtl ? 'اضغط للمشاهدة' : 'Tap to watch',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward_ios,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -299,15 +350,19 @@ class _ShortsLoadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Container(
-        height: 150,
-        decoration: BoxDecoration(
-          color: MyTheme.light_grey,
-          borderRadius: BorderRadius.circular(16),
+    return SizedBox(
+      height: 205,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 3,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, __) => ShimmerHelper().buildBasicShimmer(
+          height: 205,
+          width: 142,
+          radius: 14,
         ),
-        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
       ),
     );
   }

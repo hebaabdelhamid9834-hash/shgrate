@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/home_presenter.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/product_card_black.dart';
 //
@@ -65,21 +66,21 @@ class HomeAllProducts2 extends StatelessWidget {
         ),
       );
     } else if (homeData.allProductList.isNotEmpty) {
-      final itemWidth = (MediaQuery.sizeOf(context).width - 36 - 14) / 2;
+      final itemWidth = (MediaQuery.sizeOf(context).width - 32 - 12) / 2;
+      final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
 
       return GridView.builder(
         itemCount: homeData.allProductList.length,
         shrinkWrap: true,
         cacheExtent: 500,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          mainAxisSpacing: 14,
-          crossAxisSpacing: 14,
-          // Image height + a fixed text area keeps every card the same height.
-          // The extra 4px prevents font metrics from overflowing the tile.
-          mainAxisExtent: itemWidth + 104,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          // Image height + text-scale-aware text area prevents overflow on larger fonts.
+          mainAxisExtent: itemWidth + (108 * textScale),
         ),
         itemBuilder: (context, index) {
           final product = homeData.allProductList[index];
@@ -97,8 +98,29 @@ class HomeAllProducts2 extends StatelessWidget {
         },
       );
     } else if (homeData.totalAllProductData == 0) {
-      return Center(
-        child: Text(AppLocalizations.of(context).no_product_is_available),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.inventory_2_outlined,
+                color: MyTheme.medium_grey,
+                size: 32,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                AppLocalizations.of(context).no_product_is_available,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: MyTheme.font_grey,
+                  fontSize: 13.5,
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     } else {
       return const SizedBox.shrink(); // Clean fallback

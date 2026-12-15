@@ -7,36 +7,51 @@ class HomeSearchBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 34,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: Color(0xffE4E3E8),
-        boxShadow: [
-          BoxShadow(
-            color: const Color.fromARGB(255, 63, 63, 63).withOpacity(.12),
-            blurRadius: 15,
-            spreadRadius: 0.4,
-            offset: Offset(0.0, 5.0),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Image.asset(
-              'assets/search.png',
-              height: 16,
-              color: Color(0xff7B7980),
-            ),
-            SizedBox(width: 10),
-            Text(
-              AppLocalizations.of(context).search_in_a_gmlah,
-              style: TextStyle(fontSize: 13.0, color: Color(0xff7B7980)),
+    final hintText = AppLocalizations.of(context).search_in_a_gmlah;
+    return Semantics(
+      button: true,
+      label: hintText,
+      child: Container(
+        height: 44,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: const Color(0xffE4E3E8),
+          boxShadow: [
+            BoxShadow(
+              color: const Color.fromARGB(255, 63, 63, 63).withValues(alpha: .06),
+              blurRadius: 8,
+              spreadRadius: 0,
+              offset: const Offset(0.0, 2.0),
             ),
           ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14.0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Image.asset(
+                'assets/search.png',
+                height: 18,
+                width: 18,
+                color: const Color(0xff7B7980),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  hintText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: Color(0xff7B7980),
+                    fontWeight: FontWeight.w400,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

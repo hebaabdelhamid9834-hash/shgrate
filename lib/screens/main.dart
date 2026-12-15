@@ -194,85 +194,127 @@ class _MainState extends State<Main> {
         child: Scaffold(
           extendBody: true,
           body: _children[_currentIndex],
-          bottomNavigationBar: SizedBox(
-            height: 88+MediaQuery.of(context).padding.bottom,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.95),
+              border: Border(
+                top: BorderSide(
+                  color: MyTheme.light_grey,
+                  width: 1,
+                ),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, -2),
+                ),
+              ],
+            ),
             child: BottomNavigationBar(
               type: BottomNavigationBarType.fixed,
+              elevation: 0,
               onTap: onTapped,
               currentIndex: _currentIndex,
-              backgroundColor: Colors.white.withOpacity(0.95),
-              unselectedItemColor: Color.fromRGBO(168, 175, 179, 1),
+              backgroundColor: Colors.white.withValues(alpha: 0.95),
+              unselectedItemColor: const Color.fromRGBO(168, 175, 179, 1),
               selectedItemColor: MyTheme.accent_color,
-              selectedLabelStyle: TextStyle(
+              selectedFontSize: 12,
+              unselectedFontSize: 12,
+              selectedLabelStyle: const TextStyle(
                 fontWeight: FontWeight.w700,
                 color: MyTheme.accent_color,
                 fontSize: 12,
+                height: 1.3,
               ),
-              unselectedLabelStyle: TextStyle(
-                fontWeight: FontWeight.w400,
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w500,
                 color: Color.fromRGBO(168, 175, 179, 1),
                 fontSize: 12,
+                height: 1.3,
               ),
               items: [
                 BottomNavigationBarItem(
                   icon: Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
+                    padding: const EdgeInsets.only(top: 4.0, bottom: 4.0),
                     child: Image.asset(
                       "assets/home.png",
-                      color: _currentIndex == 0 ? MyTheme.accent_color : Color.fromRGBO(153, 153, 153, 1),
-                      height: 16,
+                      color: _currentIndex == 0
+                          ? MyTheme.accent_color
+                          : const Color.fromRGBO(153, 153, 153, 1),
+                      height: 21,
                     ),
                   ),
                   label: AppLocalizations.of(context).home_ucf,
                 ),
                 BottomNavigationBarItem(
                   icon: Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
+                    padding: const EdgeInsets.only(top: 4.0, bottom: 4.0),
                     child: Image.asset(
                       "assets/categories.png",
-                      color: _currentIndex == 1 ? MyTheme.accent_color : Color.fromRGBO(153, 153, 153, 1),
-                      height: 16,
+                      color: _currentIndex == 1
+                          ? MyTheme.accent_color
+                          : const Color.fromRGBO(153, 153, 153, 1),
+                      height: 21,
                     ),
                   ),
                   label: AppLocalizations.of(context).categories_ucf,
                 ),
                 BottomNavigationBarItem(
                   icon: Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: badges.Badge(
-                      badgeStyle: badges.BadgeStyle(
-                        shape: badges.BadgeShape.circle,
-                        badgeColor: MyTheme.accent_color,
-                        borderRadius: BorderRadius.circular(10),
-                        padding: EdgeInsets.all(5),
-                      ),
-                      badgeAnimation: badges.BadgeAnimation.slide(
-                        toAnimate: false,
-                      ),
-                      badgeContent: Consumer<CartCounter>(
-                        builder: (context, cart, child) {
-                          return Text(
+                    padding: const EdgeInsets.only(top: 4.0, bottom: 4.0),
+                    child: Consumer<CartCounter>(
+                      builder: (context, cart, child) {
+                        return badges.Badge(
+                          showBadge: cart.cartCounter > 0,
+                          position: badges.BadgePosition.topEnd(
+                            top: -8,
+                            end: -10,
+                          ),
+                          badgeStyle: badges.BadgeStyle(
+                            shape: badges.BadgeShape.square,
+                            badgeColor: MyTheme.accent_color,
+                            borderRadius: BorderRadius.circular(10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
+                            elevation: 0,
+                          ),
+                          badgeAnimation: const badges.BadgeAnimation.slide(
+                            toAnimate: false,
+                          ),
+                          badgeContent: Text(
                             "${cart.cartCounter}",
-                            style: TextStyle(fontSize: 10, color: Colors.white),
-                          );
-                        },
-                      ),
-                      child: Image.asset(
-                        "assets/cart.png",
-                        color: _currentIndex == 2 ? MyTheme.accent_color : Color.fromRGBO(153, 153, 153, 1),
-                        height: 16,
-                      ),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              height: 1.1,
+                            ),
+                          ),
+                          child: Image.asset(
+                            "assets/cart.png",
+                            color: _currentIndex == 2
+                                ? MyTheme.accent_color
+                                : const Color.fromRGBO(153, 153, 153, 1),
+                            height: 21,
+                          ),
+                        );
+                      },
                     ),
                   ),
                   label: AppLocalizations.of(context).cart_ucf,
                 ),
                 BottomNavigationBarItem(
                   icon: Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
+                    padding: const EdgeInsets.only(top: 4.0, bottom: 4.0),
                     child: Image.asset(
                       "assets/profile.png",
-                      color: _currentIndex == 3 ? MyTheme.accent_color : Color.fromRGBO(153, 153, 153, 1),
-                      height: 16,
+                      color: _currentIndex == 3
+                          ? MyTheme.accent_color
+                          : const Color.fromRGBO(153, 153, 153, 1),
+                      height: 21,
                     ),
                   ),
                   label: AppLocalizations.of(context).profile_ucf,

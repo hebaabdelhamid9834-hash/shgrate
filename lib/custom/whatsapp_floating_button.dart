@@ -35,43 +35,32 @@ class WhatsAppFloatingButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
-    return Positioned(
-      right: 16,
-      bottom: 104 + bottomInset,
+    return PositionedDirectional(
+      end: 16,
+      bottom: 76 + bottomInset,
       child: Semantics(
         button: true,
         label: 'Contact Shgarde on WhatsApp',
         child: Tooltip(
           message: 'WhatsApp',
           child: Material(
-            color: Colors.transparent,
+            color: const Color(0xff25D366),
             shape: const CircleBorder(),
+            elevation: 6,
+            shadowColor: Colors.black.withValues(alpha: 0.25),
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => _openWhatsApp(context),
               customBorder: const CircleBorder(),
-              child: Ink(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: const Color(0xff25D366),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: const [
-                    FaIcon(
-                      FontAwesomeIcons.whatsapp,
-                      color: Colors.white,
-                      size: 32,
-                    ),
-                  ],
+              child: const SizedBox(
+                width: 52,
+                height: 52,
+                child: Center(
+                  child: FaIcon(
+                    FontAwesomeIcons.whatsapp,
+                    color: Colors.white,
+                    size: 28,
+                  ),
                 ),
               ),
             ),

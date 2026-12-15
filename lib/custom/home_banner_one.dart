@@ -132,11 +132,9 @@
 // }
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
-import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/home_presenter.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/aiz_image.dart';
 
@@ -149,111 +147,103 @@ class HomeBannerOne extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (homeData == null) {
-      return const SizedBox(
-        height: 100,
-        child: Center(child: Text('No data available')),
-      );
+      return const SizedBox.shrink();
     }
 
     // حالة التحميل
     if (homeData!.isBannerOneInitial && homeData!.bannerOneImageList.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(left: 18.0, right: 18, top: 10, bottom: 20),
-        child: ShimmerHelper().buildBasicShimmer(height: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+        child: ShimmerHelper().buildBasicShimmer(height: 140, radius: 12),
       );
     }
 
     // حالة وجود صور للبانر
     if (homeData!.bannerOneImageList.isNotEmpty) {
-      return CarouselSlider(
-        options: CarouselOptions(
-          height: 166,
-          aspectRatio: 1.1,
-          viewportFraction: .43,
-          initialPage: 0,
-          padEnds: false,
-          enableInfiniteScroll: true,
-          autoPlay: true,
-        ),
-        items: homeData!.bannerOneImageList.map((bannerItem) {
-          return Builder(
-            builder: (BuildContext context) {
-              return Padding(
-                padding: const EdgeInsets.only(left: 12, bottom: 10),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xff000000).withOpacity(0.1),
-                        spreadRadius: 2,
-                        blurRadius: 5,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      onTap: () {
-                        final String? fullUrl = bannerItem.url;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: CarouselSlider(
+          options: CarouselOptions(
+            height: 162,
+            aspectRatio: 1.1,
+            viewportFraction: .44,
+            initialPage: 0,
+            padEnds: false,
+            enableInfiniteScroll: homeData!.bannerOneImageList.length > 2,
+            autoPlay: homeData!.bannerOneImageList.length > 1,
+          ),
+          items: homeData!.bannerOneImageList.map((bannerItem) {
+            return Builder(
+              builder: (BuildContext context) {
+                return Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 16, bottom: 8),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xff000000).withValues(alpha: 0.08),
+                          spreadRadius: 0,
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: () {
+                          final String? fullUrl = bannerItem.url;
 
-                        if (fullUrl == null || fullUrl.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('No link available')),
-                          );
-                          return;
-                        }
-
-                        try {
-                          final Uri uri = Uri.parse(fullUrl);
-
-                          if (uri.pathSegments.isEmpty) return;
-
-                          final String slug = uri.pathSegments.last;
-
-                          if (uri.path.contains('/category/')) {
-                            GoRouter.of(context).push('/category/$slug');
-                          } else if (uri.path.contains('/product/')) {
-                            GoRouter.of(context).push('/product/$slug');
-                          } else if (uri.path.contains('/brand/')) {
-                            GoRouter.of(context).push('/brand/$slug');
-                          } else {
+                          if (fullUrl == null || fullUrl.isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Unknown link type')),
+                              const SnackBar(content: Text('No link available')),
+                            );
+                            return;
+                          }
+
+                          try {
+                            final Uri uri = Uri.parse(fullUrl);
+
+                            if (uri.pathSegments.isEmpty) return;
+
+                            final String slug = uri.pathSegments.last;
+
+                            if (uri.path.contains('/category/')) {
+                              GoRouter.of(context).push('/category/$slug');
+                            } else if (uri.path.contains('/product/')) {
+                              GoRouter.of(context).push('/product/$slug');
+                            } else if (uri.path.contains('/brand/')) {
+                              GoRouter.of(context).push('/brand/$slug');
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Unknown link type')),
+                              );
+                            }
+                          } catch (e) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Invalid link: $e')),
                             );
                           }
-                        } catch (e) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Invalid link: $e')),
-                          );
-                        }
-                      },
-                      child: AIZImage.radiusImage(bannerItem.photo, 6),
+                        },
+                        child: AIZImage.radiusImage(
+                          bannerItem.photo,
+                          12,
+                          isShadow: false,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
-          );
-        }).toList(),
+                );
+              },
+            );
+          }).toList(),
+        ),
       );
     }
 
     // حالة لا يوجد صور بعد التحميل
-    if (!homeData!.isBannerOneInitial && homeData!.bannerOneImageList.isEmpty) {
-      return SizedBox(
-        height: 100,
-        child: Center(
-          child: Text(
-            AppLocalizations.of(context).no_carousel_image_found,
-            style: TextStyle(color: MyTheme.font_grey),
-          ),
-        ),
-      );
-    }
-
-    return Container(height: 100);
+    return const SizedBox.shrink();
   }
 }

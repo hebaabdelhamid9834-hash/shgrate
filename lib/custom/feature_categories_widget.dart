@@ -12,86 +12,139 @@ class FeaturedCategoriesWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (homeData.featuredCategoryList.isNotEmpty) {
-      return GridView.builder(
-        padding: const EdgeInsets.only(left: 20, right: 20, top: 11, bottom: 24),
-        shrinkWrap: true,
-        primary: false,
+      return ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         controller: homeData.featuredCategoryScrollController,
         itemCount: homeData.featuredCategoryList.length,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 1, childAspectRatio: 1, crossAxisSpacing: 12, mainAxisSpacing: 12, mainAxisExtent: 170.0),
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
-          return GestureDetector(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) {
-                      return CategoryProducts(
-                        slug: homeData.featuredCategoryList[index].slug,
-                      );
-                    },
-                  ),
-                );
-              },
-              child: Row(
-                children: [
-                  AspectRatio(
-                      aspectRatio: 1,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0xff000000).withOpacity(0.1),
-                              spreadRadius: 1,
-                              blurRadius: 15,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: FadeInImage.assetNetwork(
-                            placeholder: 'assets/placeholder.png',
-                            image: homeData.featuredCategoryList[index].coverImage ?? '',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        //  decoration: BoxDecoration(
-                        //      image: DecorationImage(
-                        //          image: AssetImage('assets/p1.PNG'),
-                      )),
-                  SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      homeData.featuredCategoryList[index].name,
-                      textAlign: TextAlign.left,
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 3,
-                      softWrap: true,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: MyTheme.font_grey,
-                      ),
-                    ),
+          final category = homeData.featuredCategoryList[index];
+          return SizedBox(
+            width: 106,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xff000000).withValues(alpha: 0.06),
+                    spreadRadius: 0,
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
                   ),
                 ],
-              ));
+              ),
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) {
+                          return CategoryProducts(
+                            slug: category.slug,
+                          );
+                        },
+                      ),
+                    );
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 84,
+                        child: Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.all(6),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: FadeInImage.assetNetwork(
+                              placeholder: 'assets/placeholder.png',
+                              image: category.coverImage ?? '',
+                              fit: BoxFit.contain,
+                              imageErrorBuilder: (_, __, ___) => Image.asset(
+                                'assets/placeholder.png',
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              category.name ?? '',
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
+                              softWrap: true,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.25,
+                                fontWeight: FontWeight.w500,
+                                color: MyTheme.dark_font_grey,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
         },
       );
     }
 
     if (homeData.isCategoryInitial) {
-      return ShimmerHelper().buildHorizontalGridShimmerWithAxisCount(crossAxisSpacing: 12.0, mainAxisSpacing: 12.0, item_count: 10, mainAxisExtent: 170.0, controller: homeData.featuredCategoryScrollController);
+      return ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        controller: homeData.featuredCategoryScrollController,
+        itemCount: 5,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, __) => ShimmerHelper().buildBasicShimmer(
+          width: 106,
+          height: 136,
+          radius: 12,
+        ),
+      );
     }
 
-    return SizedBox(
-      height: 100,
-      child: Center(
-        child: Text(
-          AppLocalizations.of(context).no_category_found,
-          style: TextStyle(color: MyTheme.font_grey),
-        ),
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.category_outlined,
+            color: MyTheme.medium_grey,
+            size: 28,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            AppLocalizations.of(context).no_category_found,
+            style: const TextStyle(
+              color: MyTheme.font_grey,
+              fontSize: 13,
+            ),
+          ),
+        ],
       ),
     );
   }

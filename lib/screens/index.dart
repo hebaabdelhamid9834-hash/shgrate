@@ -62,12 +62,10 @@ class _IndexState extends State<Index> {
   @override
   Widget build(BuildContext context) {
     SystemConfig.context ??= context;
-    return Scaffold(
-      body: SystemConfig.isShownSplashScreed
-          ? Main(
-              go_back: widget.goBack,
-            )
-          : SplashScreen(),
-    );
+    return SystemConfig.isShownSplashScreed
+        ? Main(
+            go_back: widget.goBack,
+          )
+        : SplashScreen();
   }
 }
