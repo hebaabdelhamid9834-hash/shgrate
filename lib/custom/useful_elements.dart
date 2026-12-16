@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter/cupertino.dart';
 
-import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/main.dart';
 
@@ -10,33 +9,37 @@ class UsefulElements {
   static backButton(context, {color = 'black'}) {
     return IconButton(
       padding: EdgeInsets.zero,
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
       icon: Icon(
-          app_language_rtl.$!
-              ? Icons.arrow_forward
-              : Icons.arrow_back,
-          color: color == 'white' ? Colors.white : MyTheme.dark_font_grey),
+        Icons.arrow_back_rounded,
+        color: color == 'white' ? Colors.white : MyTheme.dark_font_grey,
+      ),
       onPressed: () => Navigator.pop(context),
     );
   }
 
   static backIcon(context, {color = 'black'}) {
     return Icon(
-        app_language_rtl.$!
-            ? Icons.arrow_forward
-            : Icons.arrow_back,
-        color: color == 'white' ? Colors.white : MyTheme.dark_font_grey);
+      Icons.arrow_back_rounded,
+      color: color == 'white' ? Colors.white : MyTheme.dark_font_grey,
+    );
   }
 
   static backToMain(context, {color = 'black', go_back = true}) {
     return IconButton(
-      icon: Icon(Icons.arrow_back_rounded,
-          color: color == 'white' ? Colors.white : MyTheme.dark_font_grey),
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      icon: Icon(
+        Icons.arrow_back_rounded,
+        color: color == 'white' ? Colors.white : MyTheme.dark_font_grey,
+      ),
       onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (context) => Main(
-                    go_back: go_back,
-                  ))),
+        context,
+        MaterialPageRoute(
+          builder: (context) => Main(
+            go_back: go_back,
+          ),
+        ),
+      ),
     );
   }
 

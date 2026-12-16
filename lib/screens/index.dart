@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/whatsapp_floating_button.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/addons_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/auth_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/business_setting_helper.dart';
@@ -46,6 +47,7 @@ class _IndexState extends State<Index> {
       getSharedValueHelperData().then((value) {
         Future.delayed(Duration(seconds: 2)).then((value) {
           SystemConfig.isShownSplashScreed = true;
+          WhatsAppFloatingButton.splashFinishedNotifier.value = true;
           try {
             if (app_mobile_language.$ != null) {
               Provider.of<LocaleProvider>(context, listen: false)

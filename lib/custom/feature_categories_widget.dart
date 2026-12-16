@@ -25,78 +25,76 @@ class FeaturedCategoriesWidget extends StatelessWidget {
           final category = homeData.featuredCategoryList[index];
           return SizedBox(
             width: 106,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xff000000).withValues(alpha: 0.06),
-                    spreadRadius: 0,
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+            child: Material(
+              color: MyTheme.mainColor,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: MyTheme.light_grey,
+                  width: 1,
+                ),
               ),
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) {
-                          return CategoryProducts(
-                            slug: category.slug,
-                          );
-                        },
-                      ),
-                    );
-                  },
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) {
+                        return CategoryProducts(
+                          slug: category.slug,
+                        );
+                      },
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(7),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(
-                        height: 84,
-                        child: Container(
+                      Container(
+                        height: 82,
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
                           color: Colors.white,
-                          padding: const EdgeInsets.all(6),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: FadeInImage.assetNetwork(
-                              placeholder: 'assets/placeholder.png',
-                              image: category.coverImage ?? '',
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xff000000).withValues(alpha: 0.04),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: FadeInImage.assetNetwork(
+                            placeholder: 'assets/placeholder.png',
+                            image: category.coverImage ?? '',
+                            fit: BoxFit.contain,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
                               fit: BoxFit.contain,
-                              imageErrorBuilder: (_, __, ___) => Image.asset(
-                                'assets/placeholder.png',
-                                fit: BoxFit.contain,
-                              ),
                             ),
                           ),
                         ),
                       ),
+                      const SizedBox(height: 6),
                       Expanded(
                         child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              category.name ?? '',
-                              textAlign: TextAlign.center,
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 2,
-                              softWrap: true,
-                              style: TextStyle(
-                                fontSize: 12,
-                                height: 1.25,
-                                fontWeight: FontWeight.w500,
-                                color: MyTheme.dark_font_grey,
-                              ),
+                          child: Text(
+                            category.name ?? '',
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 2,
+                            softWrap: true,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                              color: MyTheme.dark_font_grey,
                             ),
                           ),
                         ),

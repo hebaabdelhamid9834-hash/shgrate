@@ -22,8 +22,8 @@ class HomeCarouselSlider extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: AspectRatio(
-          aspectRatio: 2.8,
-          child: ShimmerHelper().buildBasicShimmer(radius: 14),
+          aspectRatio: 2.75,
+          child: ShimmerHelper().buildBasicShimmer(radius: 18),
         ),
       );
     } else if (homeData!.carouselImageList.isNotEmpty) {
@@ -35,30 +35,35 @@ class HomeCarouselSlider extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: DecoratedBox(
+            child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: MyTheme.light_grey,
+                  width: 1,
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 12,
+                    color: Colors.black.withValues(alpha: 0.09),
+                    blurRadius: 16,
                     spreadRadius: 0,
-                    offset: const Offset(0, 4),
+                    offset: const Offset(0, 6),
                   ),
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(17),
                 child: CarouselSlider(
                   options: CarouselOptions(
-                    aspectRatio: 2.8,
+                    aspectRatio: 2.75,
                     viewportFraction: 1,
                     initialPage: 0,
                     enableInfiniteScroll: itemCount > 1,
                     autoPlay: itemCount > 1,
                     autoPlayInterval: const Duration(seconds: 5),
-                    autoPlayAnimationDuration: const Duration(milliseconds: 1000),
-                    autoPlayCurve: Curves.easeInExpo,
+                    autoPlayAnimationDuration: const Duration(milliseconds: 900),
+                    autoPlayCurve: Curves.easeInOutCubic,
                     enlargeCenterPage: false,
                     scrollDirection: Axis.horizontal,
                     onPageChanged: (index, reason) {
@@ -94,7 +99,7 @@ class HomeCarouselSlider extends StatelessWidget {
                               },
                               loadingBuilder: (context, child, loadingProgress) {
                                 if (loadingProgress == null) return child;
-                                return ShimmerHelper().buildBasicShimmer(radius: 14);
+                                return ShimmerHelper().buildBasicShimmer(radius: 17);
                               },
                             ),
                           ),
@@ -113,14 +118,14 @@ class HomeCarouselSlider extends StatelessWidget {
               children: List.generate(itemCount, (index) {
                 final isActive = index == activeIndex;
                 return AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOut,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   height: 6,
-                  width: isActive ? 18 : 6,
+                  width: isActive ? 22 : 6,
                   decoration: BoxDecoration(
                     color: isActive ? MyTheme.accent_color : MyTheme.medium_grey_50,
-                    borderRadius: BorderRadius.circular(3),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 );
               }),

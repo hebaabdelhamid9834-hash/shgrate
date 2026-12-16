@@ -26,11 +26,13 @@ class Home extends StatefulWidget {
     this.title,
     this.show_back_button = false,
     this.go_back = true,
+    this.scrollToTopTrigger,
   });
 
   final String? title;
   final bool show_back_button;
   final bool go_back;
+  final Listenable? scrollToTopTrigger;
 
   @override
   State<Home> createState() => _HomeState();
@@ -42,6 +44,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    widget.scrollToTopTrigger?.addListener(_handleScrollToTop);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchData();
       // REASON: Pre-cache critical images to prevent loading jank on first appearance.
@@ -54,12 +57,34 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     homeData.initPiratedAnimation(this);
   }
 
+  @override
+  void didUpdateWidget(covariant Home oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollToTopTrigger != widget.scrollToTopTrigger) {
+      oldWidget.scrollToTopTrigger?.removeListener(_handleScrollToTop);
+      widget.scrollToTopTrigger?.addListener(_handleScrollToTop);
+    }
+  }
+
+  void _handleScrollToTop() {
+    if (!mounted) return;
+    if (homeData.mainScrollController.hasClients &&
+        homeData.mainScrollController.offset > 0) {
+      homeData.mainScrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   Future<void> _fetchData() {
     return homeData.onRefresh();
   }
 
   @override
   void dispose() {
+    widget.scrollToTopTrigger?.removeListener(_handleScrollToTop);
     homeData.pirated_logo_controller.dispose();
     homeData.mainScrollController.dispose();
     super.dispose();
@@ -67,14 +92,15 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final padding = MediaQuery.paddingOf(context);
+    final bottomPadding = padding.bottom;
+    final isRtl = app_language_rtl.$ ?? true;
 
     return WillPopScope(
       onWillPop: () async => widget.go_back,
       child: Directionality(
-        textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
         child: Scaffold(
-          appBar: const _HomeAppBar(),
           backgroundColor: Colors.white,
           // REASON: The main structure (Stack, RefreshIndicator, CustomScrollView) is now static.
           // We removed the top-level ListenableBuilder to prevent rebuilding the entire screen
@@ -85,13 +111,16 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                 color: MyTheme.accent_color,
                 backgroundColor: Colors.white,
                 onRefresh: _fetchData,
-                displacement: 12,
+                edgeOffset: padding.top + 58,
+                displacement: 24,
                 child: CustomScrollView(
                   controller: homeData.mainScrollController,
                   physics: const BouncingScrollPhysics(
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
                   slivers: <Widget>[
+                    _buildSliverAppBar(context, isRtl),
+
                     // REASON: This section contains multiple dynamic widgets.
                     // Instead of one builder, we wrap each dynamic part below.
                     _buildHeaderSection(context, homeData),
@@ -103,7 +132,8 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                     ),
                     ListenableBuilder(
                       listenable: homeData,
-                      builder: (context, child) => _buildFeaturedCategoriesSection(context, homeData),
+                      builder: (context, child) =>
+                          _buildFeaturedCategoriesSection(context, homeData),
                     ),
                     ListenableBuilder(
                       listenable: homeData,
@@ -113,16 +143,27 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                             : const SliverToBoxAdapter(child: SizedBox.shrink());
                       },
                     ),
-                    const SliverList(
-                      delegate: SliverChildListDelegate.fixed([PhotoWidget()]),
+                    SliverToBoxAdapter(
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          color: Color(0xffF2F1F6),
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(24),
+                          ),
+                        ),
+                        padding: const EdgeInsets.only(top: 10),
+                        child: const PhotoWidget(),
+                      ),
                     ),
                     ListenableBuilder(
                       listenable: homeData,
-                      builder: (context, child) => _buildFeaturedProductsSection(context, homeData),
+                      builder: (context, child) =>
+                          _buildFeaturedProductsSection(context, homeData),
                     ),
                     ListenableBuilder(
                       listenable: homeData,
-                      builder: (context, child) => _buildAllProductsSection(context, homeData, bottomPadding),
+                      builder: (context, child) =>
+                          _buildAllProductsSection(context, homeData, bottomPadding),
                     ),
                   ],
                 ),
@@ -130,15 +171,75 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: kBottomNavigationBarHeight + bottomPadding,
+                bottom: bottomPadding > 0 ? bottomPadding + 82 : 90,
                 // REASON: This loading container needs its own builder
                 // to show/hide without rebuilding anything else.
                 child: ListenableBuilder(
                   listenable: homeData,
-                  builder: (context, child) => _buildProductLoadingContainer(context, homeData),
+                  builder: (context, child) =>
+                      _buildProductLoadingContainer(context, homeData),
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  SliverAppBar _buildSliverAppBar(BuildContext context, bool isRtl) {
+    return SliverAppBar(
+      automaticallyImplyLeading: false,
+      floating: true,
+      pinned: true,
+      snap: false,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      toolbarHeight: 46,
+      titleSpacing: 16,
+      title: Row(
+        children: [
+          ClipOval(
+            child: Image.asset(
+              'assets/app-icon.png',
+              width: 32,
+              height: 32,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            isRtl ? 'شقردي' : AppConfig.app_name,
+            style: const TextStyle(
+              color: Color(0xff000000),
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ],
+      ),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(60),
+        child: Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (context) => const Filter()),
+                );
+              },
+              child: HomeSearchBox(context: context),
+            ),
           ),
         ),
       ),
@@ -149,13 +250,13 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     return SliverList(
       delegate: SliverChildListDelegate([
         if (AppConfig.purchase_code == "") PiratedWidget(homeData: homeData),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         // REASON: Carousel data is fetched asynchronously. Wrap it in a builder.
         ListenableBuilder(
           listenable: homeData,
           builder: (context, child) => HomeCarouselSlider(homeData: homeData, context: context),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         // REASON: Menu items can be conditional. Wrap in a builder.
         ListenableBuilder(
           listenable: homeData,
@@ -173,7 +274,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 HomeBannerOne(context: context, homeData: homeData),
               ],
             );
@@ -183,27 +284,49 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     );
   }
 
+  Widget _buildSectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 12.0),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 20,
+            decoration: BoxDecoration(
+              color: MyTheme.accent_color,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xff000000),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   SliverToBoxAdapter _buildFeaturedCategoriesSection(BuildContext context, HomePresenter homeData) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 14),
+        padding: const EdgeInsets.only(top: 6, bottom: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 10.0),
-              child: Text(
-                AppLocalizations.of(context).featured_categories_ucf,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
-                ),
-              ),
-            ),
+            _buildSectionTitle(AppLocalizations.of(context).featured_categories_ucf),
             SizedBox(
-              height: 146 * textScale,
+              height: 142 * textScale,
               child: FeaturedCategoriesWidget(homeData: homeData),
             ),
           ],
@@ -216,17 +339,15 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     return SliverList(
       delegate: SliverChildListDelegate([
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16.0, 4.0, 16.0, 10.0),
-          child: Text(
-            AppLocalizations.of(context).flash_deals_ucf,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              height: 1.3,
-            ),
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionTitle(AppLocalizations.of(context).flash_deals_ucf),
+              FlashDealBanner(context: context, homeData: homeData),
+            ],
           ),
         ),
-        FlashDealBanner(context: context, homeData: homeData),
       ]),
     );
   }
@@ -236,23 +357,12 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       delegate: SliverChildListDelegate([
         Container(
           color: const Color(0xffF2F1F6),
-          padding: const EdgeInsets.only(top: 18, bottom: 16),
+          padding: const EdgeInsets.only(top: 12, bottom: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
-                child: Text(
-                  AppLocalizations.of(context).featured_products_ucf,
-                  style: const TextStyle(
-                    color: Color(0xff000000),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-              ),
+              _buildSectionTitle(AppLocalizations.of(context).featured_products_ucf),
               FeaturedProductHorizontalListWidget(homeData: homeData),
             ],
           ),
@@ -270,21 +380,11 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       delegate: SliverChildListDelegate([
         Container(
           color: const Color(0xffF2F1F6),
-          padding: EdgeInsets.only(bottom: 108 + bottomPadding),
+          padding: EdgeInsets.only(top: 4, bottom: 124 + bottomPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16.0, 4.0, 16.0, 0.0),
-                child: Text(
-                  AppLocalizations.of(context).all_products_ucf,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-              ),
+              _buildSectionTitle(AppLocalizations.of(context).all_products_ucf),
               HomeAllProducts2(homeData: homeData),
             ],
           ),
@@ -339,42 +439,6 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   }
 }
 
-// Extracted AppBar to a const-constructible StatelessWidget
-class _HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _HomeAppBar();
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(
-      automaticallyImplyLeading: false,
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      scrolledUnderElevation: 0.0,
-      centerTitle: false,
-      elevation: 0,
-      toolbarHeight: 60,
-      titleSpacing: 16,
-      title: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (context) => const Filter()),
-            );
-          },
-          child: HomeSearchBox(context: context),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Size get preferredSize => const Size.fromHeight(60);
-}
-
 // Extracted Home Menu to a StatelessWidget for better performance
 class _HomeMenu extends StatelessWidget {
   final HomePresenter homeData;
@@ -389,11 +453,11 @@ class _HomeMenu extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16.0),
         child: Row(
           children: [
-            Expanded(child: ShimmerHelper().buildBasicShimmer(height: 44, radius: 10)),
+            Expanded(child: ShimmerHelper().buildBasicShimmer(height: 50, radius: 14)),
             const SizedBox(width: 10),
-            Expanded(child: ShimmerHelper().buildBasicShimmer(height: 44, radius: 10)),
+            Expanded(child: ShimmerHelper().buildBasicShimmer(height: 50, radius: 14)),
             const SizedBox(width: 10),
-            Expanded(child: ShimmerHelper().buildBasicShimmer(height: 44, radius: 10)),
+            Expanded(child: ShimmerHelper().buildBasicShimmer(height: 50, radius: 14)),
           ],
         ),
       );
@@ -422,7 +486,7 @@ class _HomeMenu extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 44,
+      height: 50,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16.0),
         scrollDirection: Axis.horizontal,
@@ -432,7 +496,7 @@ class _HomeMenu extends StatelessWidget {
           final item = menuItems[index];
           final Color containerColor = _getContainerColor(index);
           return ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 112),
+            constraints: const BoxConstraints(minWidth: 118),
             child: _buildPill(item, containerColor),
           );
         },
@@ -445,46 +509,80 @@ class _HomeMenu extends StatelessWidget {
     final Color textColor = item['textColor'] as Color;
     final String image = item['image'] as String;
     final VoidCallback onTap = item['onTap'] as VoidCallback;
+    final bool isLightSurface = containerColor == const Color(0xffE9EAEB);
 
     return Semantics(
       button: true,
       label: title,
-      child: Material(
-        color: containerColor,
-        borderRadius: BorderRadius.circular(10),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    image,
-                    color: textColor,
-                    height: 15,
-                    width: 15,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    softWrap: false,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      height: 1.2,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isLightSurface ? 0.04 : 0.10),
+              blurRadius: 10,
+              spreadRadius: 0,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: containerColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: isLightSurface
+                ? BorderSide(
+                    color: MyTheme.medium_grey_50.withValues(alpha: 0.35),
+                    width: 1,
+                  )
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              height: 50,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: isLightSurface
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Center(
+                        child: Image.asset(
+                          image,
+                          color: textColor,
+                          height: 15,
+                          width: 15,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      softWrap: false,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

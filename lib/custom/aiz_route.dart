@@ -36,13 +36,16 @@ class AIZRoute {
 
   static Route<T> _leftTransition<T extends Object?>(Widget page) {
     return PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        var begin = !(app_language_rtl.$!) ? Offset(-1.0, 0.0) : Offset(1.0, 0.0);
+        final isRtl = app_language_rtl.$ ?? true;
+        final begin = !isRtl ? const Offset(-1.0, 0.0) : const Offset(1.0, 0.0);
         const end = Offset.zero;
-        const curve = Curves.ease;
+        const curve = Curves.easeOutCubic;
 
-        var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
+        final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
 
         return SlideTransition(
           position: animation.drive(tween),
@@ -54,13 +57,16 @@ class AIZRoute {
 
   static Route<T> _rightTransition<T extends Object?>(Widget page) {
     return PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        const begin = Offset(1.0, 0.0);
+        final isRtl = app_language_rtl.$ ?? true;
+        final begin = !isRtl ? const Offset(1.0, 0.0) : const Offset(-1.0, 0.0);
         const end = Offset.zero;
-        const curve = Curves.ease;
+        const curve = Curves.easeOutCubic;
 
-        var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
+        final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
 
         return SlideTransition(
           position: animation.drive(tween),
@@ -72,13 +78,16 @@ class AIZRoute {
 
   static rightTransition(Widget page) {
     return CustomTransitionPage(
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
       child: page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        var begin = !(app_language_rtl.$!) ? Offset(1.0, 0.0) : Offset(-1.0, 0.0);
+        final isRtl = app_language_rtl.$ ?? true;
+        final begin = !isRtl ? const Offset(1.0, 0.0) : const Offset(-1.0, 0.0);
         const end = Offset.zero;
-        const curve = Curves.ease;
+        const curve = Curves.easeOutCubic;
 
-        var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
+        final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
 
         return SlideTransition(
           position: animation.drive(tween),

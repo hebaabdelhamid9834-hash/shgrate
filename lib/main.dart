@@ -94,9 +94,52 @@ void main() async {
   runApp(SharedValue.wrapApp(MyApp(firebaseInitialized: firebaseInitialized)));
 }
 
+class _WhatsAppRouteObserver extends NavigatorObserver {
+  final List<Route<dynamic>> _stack = <Route<dynamic>>[];
+
+  void _syncTopRoute() {
+    final topName = _stack.isNotEmpty ? _stack.last.settings.name : null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WhatsAppFloatingButton.activeRouteNameNotifier.value = topName;
+    });
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.add(route);
+    _syncTopRoute();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _syncTopRoute();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _syncTopRoute();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (index != -1 && newRoute != null) {
+      _stack[index] = newRoute;
+    } else if (newRoute != null) {
+      _stack.add(newRoute);
+    }
+    _syncTopRoute();
+  }
+}
+
+final _whatsAppRouteObserver = _WhatsAppRouteObserver();
+
 var routes = GoRouter(
   overridePlatformDefaultLocation: false,
   navigatorKey: OneContext().key,
+  observers: [_whatsAppRouteObserver],
   initialLocation: "/",
   routes: [
     GoRoute(
@@ -313,17 +356,47 @@ class _MyAppState extends State<MyApp> {
               final lang = locale.languageCode.toLowerCase();
               final isRtl = lang == 'ar' || lang == 'fa' || lang == 'ur' || lang == 'he';
               // MaterialApp.builder is above the Router inherited scope, so
-              // GoRouter.of(context) is unavailable here. Read the current
-              // location from the app's router instance instead.
-              final currentPath = routes.routerDelegate.currentConfiguration.uri.path;
-              final isAuthRoute = currentPath == '/users/login' || currentPath == '/users/registration';
-              final isShortsRoute = currentPath == '/shorts' || currentPath == '/offers';
+              // GoRouter.of(context) is unavailable here. Listen to the app's
+              // router delegate, imperative navigator observer, and splash
+              // state so WhatsAppFloatingButton updates reactively on every
+              // navigation transition.
               final wrapped = Directionality(
                 textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
                 child: Stack(
                   children: [
                     child!,
-                    if (!isAuthRoute && !isShortsRoute) const WhatsAppFloatingButton(),
+                    PositionedDirectional(
+                      end: 16,
+                      bottom: MediaQuery.viewPaddingOf(context).bottom > 0
+                          ? MediaQuery.viewPaddingOf(context).bottom + 86
+                          : 94,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          routes.routerDelegate,
+                          WhatsAppFloatingButton.activeRouteNameNotifier,
+                          WhatsAppFloatingButton.splashFinishedNotifier,
+                        ]),
+                        builder: (context, _) {
+                          if (!WhatsAppFloatingButton.splashFinishedNotifier.value) {
+                            return const SizedBox.shrink();
+                          }
+                          final config = routes.routerDelegate.currentConfiguration;
+                          final currentPath = config.uri.path;
+                          final lastLocation =
+                              config.isNotEmpty ? config.last.matchedLocation : null;
+                          final topRouteName =
+                              WhatsAppFloatingButton.activeRouteNameNotifier.value;
+                          final shouldHide =
+                              WhatsAppFloatingButton.shouldHideForRoute(currentPath) ||
+                              WhatsAppFloatingButton.shouldHideForRoute(lastLocation) ||
+                              WhatsAppFloatingButton.shouldHideForRoute(topRouteName);
+                          if (shouldHide) {
+                            return const SizedBox.shrink();
+                          }
+                          return const WhatsAppFloatingButton();
+                        },
+                      ),
+                    ),
                   ],
                 ),
               );

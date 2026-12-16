@@ -70,41 +70,53 @@ class _PhotoWidgetState extends State<PhotoWidget> {
 
         final photoData = photoProvider.singleBanner.first;
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  final slug = extractSlug(photoData.url);
-                  if (slug.isNotEmpty) {
-                    context.go('/category/$slug');
-                  }
-                },
-                child: (photoData.photo.isNotEmpty)
-                    ? Image.network(
-                        photoData.photo,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (context, child, loadingProgress) {
-                          if (loadingProgress == null) return child;
-                          return ShimmerHelper().buildBasicShimmer(
-                            height: 110,
-                            radius: 12,
-                          );
-                        },
-                        errorBuilder: (_, __, ___) => Image.asset(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Material(
+                color: Colors.white,
+                child: InkWell(
+                  onTap: () {
+                    final slug = extractSlug(photoData.url);
+                    if (slug.isNotEmpty) {
+                      context.go('/category/$slug');
+                    }
+                  },
+                  child: (photoData.photo.isNotEmpty)
+                      ? Image.network(
+                          photoData.photo,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            return ShimmerHelper().buildBasicShimmer(
+                              height: 110,
+                              radius: 16,
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder_rectangle.png',
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : Image.asset(
                           'assets/placeholder_rectangle.png',
                           width: double.infinity,
                           fit: BoxFit.cover,
                         ),
-                      )
-                    : Image.asset(
-                        'assets/placeholder_rectangle.png',
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                      ),
+                ),
               ),
             ),
           ),

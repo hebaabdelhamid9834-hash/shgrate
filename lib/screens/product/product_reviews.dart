@@ -136,7 +136,7 @@ class _ProductReviewsState extends State<ProductReviews> {
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: MyTheme.mainColor,
         appBar: buildAppBar(context),
         body: Stack(
           children: [
@@ -157,12 +157,12 @@ class _ProductReviewsState extends State<ProductReviews> {
                         padding: const EdgeInsets.all(16.0),
                         child: buildProductReviewsList(),
                       ),
-                      Container(height: 120),
+                      const SizedBox(height: 140),
                     ]),
                   ),
                 ],
               ),
-            ), //original
+            ),
 
             Align(
               alignment: Alignment.bottomCenter,
@@ -183,17 +183,25 @@ class _ProductReviewsState extends State<ProductReviews> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
         child: Container(
-          decoration: BoxDecoration(color: Colors.white54.withOpacity(0.6)),
-          height: 120,
-          //color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.only(
-              top: 8.0,
-              bottom: 8.0,
-              left: 16.0,
-              right: 16.0,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.95),
+            border: Border(
+              top: BorderSide(color: MyTheme.light_grey, width: 1),
             ),
-            child: buildGiveReviewSection(context),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 14,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 12.0),
+              child: buildGiveReviewSection(context),
+            ),
           ),
         ),
       ),
@@ -203,16 +211,28 @@ class _ProductReviewsState extends State<ProductReviews> {
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
       backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
       centerTitle: true,
       leading: Builder(
         builder: (context) => IconButton(
-          icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
+          icon: Icon(Icons.arrow_back_rounded, color: MyTheme.dark_font_grey),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       title: Text(
         AppLocalizations.of(context).reviews_ucf,
-        style: TextStyle(fontSize: 16, color: MyTheme.accent_color),
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: MyTheme.dark_font_grey,
+        ),
+      ),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(1.0),
+        child: Container(
+          color: MyTheme.light_grey,
+          height: 1.0,
+        ),
       ),
       elevation: 0.0,
       titleSpacing: 0,
@@ -224,7 +244,7 @@ class _ProductReviewsState extends State<ProductReviews> {
       return SingleChildScrollView(
         child: ShimmerHelper().buildListShimmer(
           item_count: 10,
-          item_height: 75.0,
+          item_height: 88.0,
         ),
       );
     } else if (_reviewList.isNotEmpty) {
@@ -233,22 +253,49 @@ class _ProductReviewsState extends State<ProductReviews> {
           controller: scrollController,
           itemCount: _reviewList.length,
           scrollDirection: Axis.vertical,
-          physics: NeverScrollableScrollPhysics(),
+          physics: const NeverScrollableScrollPhysics(),
           shrinkWrap: true,
           itemBuilder: (context, index) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 0.0),
-              child: buildProductReviewsItem(index),
-            );
+            return buildProductReviewsItem(index);
           },
         ),
       );
     } else if (_totalData == 0) {
-      return SizedBox(
-        height: 300,
-        child: Center(
-          child: Text(
-            AppLocalizations.of(context).no_reviews_yet_be_the_first,
+      return Padding(
+        padding: const EdgeInsets.only(top: 60.0),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.rate_review_outlined,
+                size: 44,
+                color: MyTheme.medium_grey,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                AppLocalizations.of(context).no_reviews_yet_be_the_first,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: MyTheme.font_grey,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -258,106 +305,102 @@ class _ProductReviewsState extends State<ProductReviews> {
   }
 
   buildProductReviewsItem(index) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12.0),
+      padding: const EdgeInsets.all(14.0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: MyTheme.light_grey, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               Container(
-                width: 40,
-                height: 40,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(35),
+                  shape: BoxShape.circle,
                   border: Border.all(
-                    color: Color.fromRGBO(112, 112, 112, .3),
+                    color: MyTheme.light_grey,
                     width: 1,
                   ),
-                  //shape: BoxShape.rectangle,
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(35),
+                child: ClipOval(
                   child: FadeInImage.assetNetwork(
                     placeholder: 'assets/placeholder.png',
                     image: _reviewList[index].avatar,
                     fit: BoxFit.cover,
+                    imageErrorBuilder: (_, __, ___) => Image.asset(
+                      'assets/placeholder.png',
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
               ),
-              Column(
-                children: [
-                  SizedBox(
-                    width: 180,
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        mainAxisSize: MainAxisSize.max,
-                        children: [
-                          Text(
-                            _reviewList[index].user_name,
-                            textAlign: TextAlign.left,
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
-                            style: TextStyle(
-                              color: MyTheme.font_grey,
-                              fontSize: 13,
-                              height: 1.6,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4.0),
-                            child: Text(
-                              _reviewList[index].time,
-                              style: TextStyle(color: MyTheme.medium_grey),
-                            ),
-                          ),
-                        ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _reviewList[index].user_name,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: MyTheme.dark_font_grey,
+                        fontSize: 13.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      _reviewList[index].time,
+                      style: TextStyle(
+                        color: MyTheme.medium_grey,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Spacer(),
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: 0.0,
-                  bottom: 0.0,
-                  left: 16.0,
-                ),
-                child: Container(
-                  child: RatingBar(
-                    itemSize: 12.0,
-                    ignoreGestures: true,
-                    initialRating: _reviewList[index].rating,
-                    direction: Axis.horizontal,
-                    allowHalfRating: false,
-                    itemCount: 5,
-                    ratingWidget: RatingWidget(
-                      full: Icon(Icons.star, color: Colors.amber),
-                      half: Icon(Icons.star_half, color: Colors.amber),
-                      empty: Icon(
-                        Icons.star,
-                        color: Color.fromRGBO(224, 224, 225, 1),
-                      ),
-                    ),
-                    itemPadding: EdgeInsets.only(right: 1.0),
-                    onRatingUpdate: (rating) {
-                      //print(rating);
-                    },
+              const SizedBox(width: 8),
+              RatingBar(
+                itemSize: 14.0,
+                ignoreGestures: true,
+                initialRating: _reviewList[index].rating,
+                direction: Axis.horizontal,
+                allowHalfRating: false,
+                itemCount: 5,
+                ratingWidget: RatingWidget(
+                  full: const Icon(Icons.star_rounded, color: Colors.amber),
+                  half:
+                      const Icon(Icons.star_half_rounded, color: Colors.amber),
+                  empty: const Icon(
+                    Icons.star_rounded,
+                    color: Color.fromRGBO(224, 224, 225, 1),
                   ),
                 ),
+                itemPadding: const EdgeInsets.symmetric(horizontal: 0.5),
+                onRatingUpdate: (rating) {
+                  //print(rating);
+                },
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 56.0),
-            child: buildExpandableDescription(index),
-          ),
+          const SizedBox(height: 10),
+          buildExpandableDescription(index),
         ],
       ),
     );
@@ -370,44 +413,51 @@ class _ProductReviewsState extends State<ProductReviews> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expandable(
-              collapsed: SizedBox(
-                height: _reviewList[index].comment.length > 100 ? 32 : 16,
-                child: Text(
-                  _reviewList[index].comment,
-                  style: TextStyle(color: MyTheme.font_grey),
+              collapsed: Text(
+                _reviewList[index].comment,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: MyTheme.font_grey,
+                  fontSize: 13.5,
+                  height: 1.5,
                 ),
               ),
-              expanded: Container(
-                child: Text(
-                  _reviewList[index].comment,
-                  style: TextStyle(color: MyTheme.font_grey),
+              expanded: Text(
+                _reviewList[index].comment,
+                style: TextStyle(
+                  color: MyTheme.font_grey,
+                  fontSize: 13.5,
+                  height: 1.5,
                 ),
               ),
             ),
-            _reviewList[index].comment.length > 100
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: <Widget>[
-                      Builder(
-                        builder: (context) {
-                          var controller = ExpandableController.of(context)!;
-                          return Btn.basic(
-                            child: Text(
-                              !controller.expanded ? AppLocalizations.of(context).view_more : AppLocalizations.of(context).show_less_ucf,
-                              style: TextStyle(
-                                color: MyTheme.font_grey,
-                                fontSize: 11,
-                              ),
-                            ),
-                            onPressed: () {
-                              controller.toggle();
-                            },
-                          );
+            if (_reviewList[index].comment.length > 100)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  Builder(
+                    builder: (context) {
+                      var controller = ExpandableController.of(context)!;
+                      return Btn.basic(
+                        child: Text(
+                          !controller.expanded
+                              ? AppLocalizations.of(context).view_more
+                              : AppLocalizations.of(context).show_less_ucf,
+                          style: const TextStyle(
+                            color: MyTheme.accent_color,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: () {
+                          controller.toggle();
                         },
-                      ),
-                    ],
-                  )
-                : Container(),
+                      );
+                    },
+                  ),
+                ],
+              ),
           ],
         ),
       ),
@@ -429,20 +479,21 @@ class _ProductReviewsState extends State<ProductReviews> {
 
   buildGiveReviewSection(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 8.0, bottom: 8.0),
+          padding: const EdgeInsets.only(bottom: 10.0),
           child: RatingBar.builder(
-            itemSize: 20.0,
+            itemSize: 24.0,
             initialRating: _my_rating,
             minRating: 1,
             direction: Axis.horizontal,
             allowHalfRating: false,
             itemCount: 5,
             glowColor: Colors.amber,
-            itemPadding: EdgeInsets.symmetric(horizontal: 4.0),
+            itemPadding: const EdgeInsets.symmetric(horizontal: 4.0),
             itemBuilder: (context, _) {
-              return Icon(Icons.star, color: Colors.amber);
+              return const Icon(Icons.star_rounded, color: Colors.amber);
             },
             onRatingUpdate: (rating) {
               setState(() {
@@ -452,63 +503,71 @@ class _ProductReviewsState extends State<ProductReviews> {
           ),
         ),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            SizedBox(
-              height: 40,
-              width: (MediaQuery.of(context).size.width - 32) * (4 / 5),
-              child: TextField(
-                autofocus: false,
-                maxLines: null,
-                inputFormatters: [LengthLimitingTextInputFormatter(125)],
-                controller: _myReviewTextController,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Color.fromRGBO(251, 251, 251, 1),
-                  hintText: AppLocalizations.of(context).type_your_review_here,
-                  hintStyle: TextStyle(
-                    fontSize: 14.0,
-                    color: MyTheme.textfield_grey,
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, maxHeight: 96),
+                child: TextField(
+                  autofocus: false,
+                  maxLines: null,
+                  inputFormatters: [LengthLimitingTextInputFormatter(125)],
+                  controller: _myReviewTextController,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: MyTheme.dark_font_grey,
                   ),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: const Color.fromRGBO(251, 251, 251, 1),
+                    hintText:
+                        AppLocalizations.of(context).type_your_review_here,
+                    hintStyle: TextStyle(
+                      fontSize: 13.5,
                       color: MyTheme.textfield_grey,
-                      width: 0.5,
                     ),
-                    borderRadius: const BorderRadius.all(Radius.circular(35.0)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(
-                      color: MyTheme.medium_grey,
-                      width: 0.5,
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(
+                        color: MyTheme.textfield_grey,
+                        width: 0.8,
+                      ),
+                      borderRadius:
+                          const BorderRadius.all(Radius.circular(22.0)),
                     ),
-                    borderRadius: const BorderRadius.all(Radius.circular(35.0)),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: const BorderSide(
+                        color: MyTheme.accent_color,
+                        width: 1.0,
+                      ),
+                      borderRadius:
+                          const BorderRadius.all(Radius.circular(22.0)),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 10.0,
+                    ),
                   ),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 16.0),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: GestureDetector(
+            const SizedBox(width: 10),
+            Material(
+              color: MyTheme.accent_color,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
                 onTap: () {
                   onTapReviewSubmit(context);
                 },
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  margin: EdgeInsets.symmetric(vertical: 4.0, horizontal: 2.0),
-                  decoration: BoxDecoration(
-                    color: MyTheme.accent_color,
-                    borderRadius: BorderRadius.circular(35),
-                    border: Border.all(
-                      color: Color.fromRGBO(112, 112, 112, .3),
-                      width: 1,
-                    ),
-                    //shape: BoxShape.rectangle,
-                  ),
+                child: const SizedBox(
+                  width: 44,
+                  height: 44,
                   child: Center(
-                    child: Icon(Icons.send, color: Colors.white, size: 16),
+                    child: Icon(
+                      Icons.send_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
                 ),
               ),

@@ -59,22 +59,26 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: MyTheme.light_grey,
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
+            blurRadius: 10,
             spreadRadius: 0,
-            offset: const Offset(0, 3),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           onTap: () {
             Navigator.push(
               context,
@@ -93,22 +97,23 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: SizedBox(
-                      width: double.infinity,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                    child: AspectRatio(
+                      aspectRatio: 1.04,
                       child: ClipRRect(
                         clipBehavior: Clip.hardEdge,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(12),
-                        ),
-                        child: FadeInImage.assetNetwork(
-                          placeholder: 'assets/placeholder.png',
-                          image: widget.image ?? 'assets/placeholder.png',
-                          fit: BoxFit.cover,
-                          imageErrorBuilder: (_, __, ___) => Image.asset(
-                            'assets/placeholder.png',
+                        borderRadius: BorderRadius.circular(12),
+                        child: ColoredBox(
+                          color: MyTheme.mainColor,
+                          child: FadeInImage.assetNetwork(
+                            placeholder: 'assets/placeholder.png',
+                            image: widget.image ?? 'assets/placeholder.png',
                             fit: BoxFit.cover,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       ),
@@ -135,9 +140,9 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         SizedBox(
-                          height: 18 * textScale,
+                          height: 16 * textScale,
                           child: widget.has_discount
                               ? Text(
                                   formattedStrokedPrice,
@@ -148,7 +153,7 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                                   style: TextStyle(
                                     decoration: TextDecoration.lineThrough,
                                     color: MyTheme.medium_grey,
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w400,
                                     height: 1.2,
                                   ),
@@ -165,7 +170,7 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                           style: const TextStyle(
                             color: Color(0xff000000),
                             fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             height: 1.2,
                           ),
                         ),
@@ -175,8 +180,8 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                 ],
               ),
               PositionedDirectional(
-                top: 8,
-                start: 8,
+                top: 12,
+                start: 12,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,17 +190,17 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 3,
+                          vertical: 3.5,
                         ),
                         margin: const EdgeInsets.only(bottom: 6),
                         decoration: BoxDecoration(
                           color: const Color(0xffe62e04),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(20),
                           boxShadow: const [
                             BoxShadow(
                               color: Color(0x14000000),
-                              offset: Offset(-1, 1),
-                              blurRadius: 1,
+                              offset: Offset(0, 2),
+                              blurRadius: 4,
                             ),
                           ],
                         ),
@@ -206,7 +211,7 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                             fontSize: 10.5,
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
-                            height: 1.2,
+                            height: 1.15,
                           ),
                           softWrap: false,
                         ),
@@ -215,16 +220,16 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 3,
+                          vertical: 3.5,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.blueGrey,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(20),
                           boxShadow: const [
                             BoxShadow(
                               color: Color(0x14000000),
-                              offset: Offset(-1, 1),
-                              blurRadius: 1,
+                              offset: Offset(0, 2),
+                              blurRadius: 4,
                             ),
                           ],
                         ),
@@ -234,7 +239,7 @@ class _ProductCardBlackState extends State<ProductCardBlack> {
                             fontSize: 10,
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
-                            height: 1.2,
+                            height: 1.15,
                           ),
                           softWrap: false,
                         ),
