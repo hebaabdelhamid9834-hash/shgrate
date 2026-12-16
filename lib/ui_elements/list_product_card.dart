@@ -52,6 +52,10 @@ class _ListProductCardState extends State<ListProductCard> {
                     placeholder: 'assets/placeholder.png',
                     image: widget.image!,
                     fit: BoxFit.cover,
+                    imageErrorBuilder: (_, __, ___) => Image.asset(
+                      'assets/placeholder.png',
+                      fit: BoxFit.cover,
+                    ),
                   ))),
           Flexible(
             child: Container(

@@ -9,6 +9,7 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'package:active_ecommerce_cms_demo_app/repositories/auction_products_repository.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class AuctionProducts extends StatefulWidget {
   const AuctionProducts({super.key});
@@ -17,7 +18,7 @@ class AuctionProducts extends StatefulWidget {
   _AuctionProductsState createState() => _AuctionProductsState();
 }
 
-class _AuctionProductsState extends State<AuctionProducts> {
+class _AuctionProductsState extends State<AuctionProducts> with SafeSetStateMixin<AuctionProducts>{
   final ScrollController _mainScrollController = ScrollController();
   final ScrollController _xcrollController = ScrollController();
 

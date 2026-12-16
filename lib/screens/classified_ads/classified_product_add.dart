@@ -16,6 +16,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/classified_product_re
 import 'package:active_ecommerce_cms_demo_app/repositories/product_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/uploads/upload_file.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class ClassifiedProductAdd extends StatefulWidget {
   const ClassifiedProductAdd({super.key});
@@ -24,7 +25,7 @@ class ClassifiedProductAdd extends StatefulWidget {
   State<ClassifiedProductAdd> createState() => _ClassifiedProductAddState();
 }
 
-class _ClassifiedProductAddState extends State<ClassifiedProductAdd> {
+class _ClassifiedProductAddState extends State<ClassifiedProductAdd> with SafeSetStateMixin<ClassifiedProductAdd>{
   double mHeight = 0.0, mWidth = 0.0;
   bool _generalExpanded = true;
   bool _mediaExpanded = false;

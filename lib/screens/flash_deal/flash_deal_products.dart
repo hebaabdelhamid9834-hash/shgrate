@@ -1,5 +1,6 @@
 import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/flash_deal_response.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/product_mini_response.dart' as productMini;
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
@@ -14,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_countdown_timer/index.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class FlashDealProducts extends StatefulWidget {
   const FlashDealProducts({super.key, required this.slug});
@@ -23,7 +25,7 @@ class FlashDealProducts extends StatefulWidget {
   FlashDealProductsState createState() => FlashDealProductsState();
 }
 
-class FlashDealProductsState extends State<FlashDealProducts> {
+class FlashDealProductsState extends State<FlashDealProducts> with SafeSetStateMixin<FlashDealProducts>{
   static const int _pageLimit = 20;
 
   CountdownTimerController? countdownTimerController;
@@ -204,7 +206,7 @@ class FlashDealProductsState extends State<FlashDealProducts> {
           color: MyTheme.dark_font_grey,
           size: 20,
         ),
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: () => UsefulElements.safePop(context),
       ),
       title: flashDealInfo != null
           ? Text(
@@ -409,6 +411,12 @@ class FlashDealProductsState extends State<FlashDealProducts> {
         fit: BoxFit.cover,
         width: DeviceInfo(context).width,
         height: 180,
+        imageErrorBuilder: (_, __, ___) => Image.asset(
+          'assets/placeholder_rectangle.png',
+          fit: BoxFit.cover,
+          width: DeviceInfo(context).width,
+          height: 180,
+        ),
       ),
     );
   }

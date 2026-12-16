@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class SellerDetails extends StatefulWidget {
   String slug;
@@ -29,7 +30,7 @@ class SellerDetails extends StatefulWidget {
   _SellerDetailsState createState() => _SellerDetailsState();
 }
 
-class _SellerDetailsState extends State<SellerDetails> {
+class _SellerDetailsState extends State<SellerDetails> with SafeSetStateMixin<SellerDetails>{
   final ScrollController _mainScrollController = ScrollController();
   // ScrollController _scrollController = ScrollController();
 
@@ -599,6 +600,10 @@ class _SellerDetailsState extends State<SellerDetails> {
                           placeholder: 'assets/placeholder_rectangle.png',
                           image: i,
                           fit: BoxFit.cover,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder_rectangle.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                     ),
@@ -753,13 +758,7 @@ class _SellerDetailsState extends State<SellerDetails> {
       backgroundColor: MyTheme.mainColor,
       scrolledUnderElevation: 0.0,
       toolbarHeight: 50,
-      leading: Builder(
-        builder: (context) => IconButton(
-          padding: EdgeInsets.zero,
-          icon: UsefulElements.backButton(context),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
+      leading: UsefulElements.backButton(context),
       title: buildAppbarShopTitle(),
       elevation: 0.0,
       titleSpacing: 0,
@@ -1026,7 +1025,7 @@ class FeaturedProductCard extends StatefulWidget {
   _FeaturedProductCardState createState() => _FeaturedProductCardState();
 }
 
-class _FeaturedProductCardState extends State<FeaturedProductCard> {
+class _FeaturedProductCardState extends State<FeaturedProductCard> with SafeSetStateMixin<FeaturedProductCard>{
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -1058,6 +1057,10 @@ class _FeaturedProductCardState extends State<FeaturedProductCard> {
                         placeholder: 'assets/placeholder.png',
                         image: widget.image ?? 'assets/placeholder.png',
                         fit: BoxFit.cover,
+                        imageErrorBuilder: (_, __, ___) => Image.asset(
+                          'assets/placeholder.png',
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                   ),

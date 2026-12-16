@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class RazorpayScreen extends StatefulWidget {
   double? amount;
@@ -34,7 +35,7 @@ class RazorpayScreen extends StatefulWidget {
   _RazorpayScreenState createState() => _RazorpayScreenState();
 }
 
-class _RazorpayScreenState extends State<RazorpayScreen> {
+class _RazorpayScreenState extends State<RazorpayScreen> with SafeSetStateMixin<RazorpayScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

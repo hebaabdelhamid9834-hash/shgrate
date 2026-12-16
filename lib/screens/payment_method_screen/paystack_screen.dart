@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PaystackScreen extends StatefulWidget {
   double? amount;
@@ -34,7 +35,7 @@ class PaystackScreen extends StatefulWidget {
   _PaystackScreenState createState() => _PaystackScreenState();
 }
 
-class _PaystackScreenState extends State<PaystackScreen> {
+class _PaystackScreenState extends State<PaystackScreen> with SafeSetStateMixin<PaystackScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_downloader/flutter_downloader.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PurchasedDigitalProductCard extends StatefulWidget
     with WidgetsBindingObserver {
@@ -24,7 +25,7 @@ class PurchasedDigitalProductCard extends StatefulWidget
 }
 
 class _PurchasedDigitalProductCardState
-    extends State<PurchasedDigitalProductCard> {
+    extends State<PurchasedDigitalProductCard> with SafeSetStateMixin<PurchasedDigitalProductCard>{
   final ReceivePort _port = ReceivePort();
 
   @pragma('vm:entry-point')
@@ -73,6 +74,10 @@ class _PurchasedDigitalProductCardState
                   placeholder: 'assets/placeholder.png',
                   image: widget.image ?? 'assets/placeholder.png',
                   fit: BoxFit.cover,
+                  imageErrorBuilder: (_, __, ___) => Image.asset(
+                    'assets/placeholder.png',
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
             ),

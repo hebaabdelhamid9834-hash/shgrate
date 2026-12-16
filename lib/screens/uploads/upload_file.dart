@@ -12,6 +12,7 @@ import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/upload_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/classified_ads/classified_product_add.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class UploadFile extends StatefulWidget {
   const UploadFile({super.key, this.fileType = "", this.canSelect = false, this.canMultiSelect = false, this.prevData});
@@ -24,7 +25,7 @@ class UploadFile extends StatefulWidget {
   State<UploadFile> createState() => _UploadFileState();
 }
 
-class _UploadFileState extends State<UploadFile> {
+class _UploadFileState extends State<UploadFile> with SafeSetStateMixin<UploadFile>{
   ScrollController mainScrollController = ScrollController();
   TextEditingController searchEditingController = TextEditingController();
   String searchTxt = "";
@@ -153,6 +154,13 @@ class _UploadFileState extends State<UploadFile> {
     fetchData();
     scrollControllerPosition();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    mainScrollController.dispose();
+    searchEditingController.dispose();
+    super.dispose();
   }
 
   @override

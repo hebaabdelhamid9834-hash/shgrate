@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:flutter/cupertino.dart';
@@ -95,7 +96,7 @@ class _VideoDescriptionState extends State<VideoDescription> {
                         DeviceOrientation.portraitDown
                       ]);
                     }
-                    return Navigator.of(context).pop();
+                    UsefulElements.safePop(context);
                   },
                 ),
               ),

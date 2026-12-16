@@ -17,23 +17,20 @@ class CartSellerItemListWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: ListView.separated(
-        separatorBuilder: (context, index) => SizedBox(
-          height: 14,
-        ),
-        itemCount: cartProvider.shopList[sellerIndex].cartItems.length,
-        scrollDirection: Axis.vertical,
-        physics: NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        itemBuilder: (context, index) {
-          return CartSellerItemCardWidget(
-            sellerIndex: sellerIndex,
-            itemIndex: index,
-            cartProvider: cartProvider,
-          );
-        },
-      ),
+    return ListView.separated(
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemCount: cartProvider.shopList[sellerIndex].cartItems.length,
+      scrollDirection: Axis.vertical,
+      padding: EdgeInsets.zero,
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      itemBuilder: (context, index) {
+        return CartSellerItemCardWidget(
+          sellerIndex: sellerIndex,
+          itemIndex: index,
+          cartProvider: cartProvider,
+        );
+      },
     );
   }
 }

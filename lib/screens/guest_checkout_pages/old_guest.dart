@@ -20,6 +20,7 @@ import 'package:active_ecommerce_cms_demo_app/data_model/state_response.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/checkout/shipping_info.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class GuestCheckoutAddress extends StatefulWidget {
   const GuestCheckoutAddress({super.key});
@@ -28,7 +29,7 @@ class GuestCheckoutAddress extends StatefulWidget {
   State<GuestCheckoutAddress> createState() => _GuestCheckoutAddressState();
 }
 
-class _GuestCheckoutAddressState extends State<GuestCheckoutAddress> {
+class _GuestCheckoutAddressState extends State<GuestCheckoutAddress> with SafeSetStateMixin<GuestCheckoutAddress>{
   //controllers for add purpose
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();

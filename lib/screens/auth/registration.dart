@@ -1,10 +1,9 @@
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/google_recaptcha.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/input_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/intl_phone_input.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/loading.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/auth_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
@@ -17,13 +16,13 @@ import 'package:active_ecommerce_cms_demo_app/repositories/profile_repository.da
 import 'package:active_ecommerce_cms_demo_app/screens/auth/login.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/auth/otp.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/common_webview_screen.dart';
-import 'package:active_ecommerce_cms_demo_app/screens/home.dart';
 import 'package:active_ecommerce_cms_demo_app/services/analytics_tracker_service.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/auth_ui.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl_phone_number_input/intl_phone_number_input.dart';
 import 'package:validators/validators.dart';
 
@@ -34,8 +33,9 @@ class Registration extends StatefulWidget {
   _RegistrationState createState() => _RegistrationState();
 }
 
-class _RegistrationState extends State<Registration> {
-  String _register_by = "phone"; //phone or email
+class _RegistrationState extends State<Registration>
+    with SafeSetStateMixin<Registration> {
+  final String _register_by = "phone"; // phone or email
   // Shgarde's default market is Kuwait.
   String initialCountry = 'KW';
 
@@ -44,115 +44,129 @@ class _RegistrationState extends State<Registration> {
   String? _phone = "";
   String? _country_code = "+965";
 
-  bool? _isAgree = false;
+  bool _isAgree = false;
   bool _isCaptchaShowing = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  bool _isSubmitting = false;
   String googleRecaptchaKey = "";
 
-  //controllers
+  // controllers
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _phoneNumberController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _passwordConfirmController = TextEditingController();
+  final TextEditingController _passwordConfirmController =
+      TextEditingController();
 
   @override
   void initState() {
-    //on Splash Screen hide statusbar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.bottom],
-    );
     super.initState();
     fetch_country();
   }
 
   Future<void> fetch_country() async {
-    var data = await AddressRepository().getCountryList();
-    if (!mounted) return;
+    try {
+      var data = await AddressRepository().getCountryList();
+      if (!mounted) return;
 
-    setState(() {
-      countries_code = data.countries!.map<String?>((country) => country.code).where((code) => code != null && code.isNotEmpty).toList();
-    });
+      final loaded = (data.countries ?? [])
+          .map<String?>((country) => country.code)
+          .where((code) => code != null && code.isNotEmpty)
+          .toList();
+      if (loaded.isNotEmpty) {
+        setState(() {
+          countries_code = loaded;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load country list: $e');
+    }
   }
 
   @override
   void dispose() {
-    //before going to other screen show statusbar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
-    );
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneNumberController.dispose();
+    _passwordController.dispose();
+    _passwordConfirmController.dispose();
     super.dispose();
   }
 
   Future<void> onPressSignUp() async {
-    print("start");
-    var name = _nameController.text.toString();
-    var email = _emailController.text.toString();
-    var password = _passwordController.text.toString();
-    var passwordConfirm = _passwordConfirmController.text.toString();
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
 
-    if (name == "") {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_your_name);
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final passwordConfirm = _passwordConfirmController.text;
+    final local = AppLocalizations.of(context);
+
+    if (name.isEmpty) {
+      ToastComponent.showDialog(local.enter_your_name);
       return;
-    } else if (_register_by == 'email' && (email == "" || !isEmail(email))) {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_email);
+    } else if (_register_by == 'email' && (email.isEmpty || !isEmail(email))) {
+      ToastComponent.showDialog(local.enter_email);
       return;
-    } else if (_register_by == 'phone' && (_phone == "" || _phone == null)) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).enter_phone_number,
-      );
+    } else if (_register_by == 'phone' &&
+        (_phone == null || _phone!.trim().isEmpty)) {
+      ToastComponent.showDialog(local.enter_phone_number);
       return;
-    } else if (password == "") {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_password);
+    } else if (password.isEmpty) {
+      ToastComponent.showDialog(local.enter_password);
       return;
-    } else if (passwordConfirm == "") {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).confirm_your_password,
-      );
+    } else if (passwordConfirm.isEmpty) {
+      ToastComponent.showDialog(local.confirm_your_password);
       return;
     } else if (password.length < 6) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(
-          context,
-        ).password_must_contain_at_least_6_characters,
-      );
+      ToastComponent.showDialog(local.password_must_contain_at_least_6_characters);
       return;
     } else if (password != passwordConfirm) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).passwords_do_not_match,
-      );
+      ToastComponent.showDialog(local.passwords_do_not_match);
       return;
     }
 
+    setState(() {
+      _isSubmitting = true;
+    });
     Loading.show(context);
-    var signupResponse = await AuthRepository().getSignupResponse(
-      name,
-      _register_by == 'email' ? email : _phone,
-      password,
-      passwordConfirm,
-      _register_by,
-      googleRecaptchaKey,
-      countryCode: _register_by == 'phone' ? _country_code : "",
-    );
-    Loading.close();
 
-    if (signupResponse.result == false) {
-      var message = "";
-      signupResponse.message.forEach((value) {
-        message += value + "\n";
-      });
-      print("message${message}");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 2), // optional
-        ),
+    try {
+      var signupResponse = await AuthRepository().getSignupResponse(
+        name,
+        _register_by == 'email' ? email : _phone,
+        password,
+        passwordConfirm,
+        _register_by,
+        googleRecaptchaKey,
+        countryCode: _register_by == 'phone' ? _country_code : "",
       );
-      // ToastComponent.showDialog(message);
-    } else {
-      print("message${signupResponse.message}");
-      ToastComponent.showDialog(signupResponse.message);
+
+      Loading.close();
+
+      if (signupResponse.result == false) {
+        final rawMsg = signupResponse.message;
+        String message;
+        if (rawMsg is List) {
+          message = rawMsg.map((e) => e.toString()).join("\n").trim();
+        } else {
+          message = (rawMsg?.toString() ?? '').trim();
+        }
+        if (mounted && message.isNotEmpty) {
+          AppSnackBar.error(
+            message,
+            context: context,
+            duration: const Duration(seconds: 4),
+          );
+        }
+        return;
+      }
+
+      if (signupResponse.message != null) {
+        ToastComponent.showDialog(signupResponse.message.toString());
+      }
       AuthHelper().setUserData(signupResponse);
       await AnalyticsTrackerService.instance.identify(
         userId: signupResponse.user?.id?.toString() ?? '',
@@ -160,429 +174,441 @@ class _RegistrationState extends State<Registration> {
         phone: _register_by == 'phone' ? _phone : null,
         email: _register_by == 'email' ? email : null,
       );
-      await AnalyticsTrackerService.instance.logRegistration(method: _register_by);
+      await AnalyticsTrackerService.instance.logRegistration(
+        method: _register_by,
+      );
 
-      // redirect to main
-      // Navigator.pushAndRemoveUntil(context,
-      //     MaterialPageRoute(builder: (context) {
-      //       return Main();
-      //     }), (newRoute) => false);
-      // context.go("/");
-
-      // push notification starts
+      // Push notification token sync (null-safe and guarded against simulator/service errors)
       if (OtherConfig.USE_PUSH_NOTIFICATION) {
-        final FirebaseMessaging fcm = FirebaseMessaging.instance;
-        await fcm.requestPermission(
-          alert: true,
-          announcement: false,
-          badge: true,
-          carPlay: false,
-          criticalAlert: false,
-          provisional: false,
-          sound: true,
-        );
+        try {
+          final FirebaseMessaging fcm = FirebaseMessaging.instance;
+          await fcm.requestPermission(
+            alert: true,
+            announcement: false,
+            badge: true,
+            carPlay: false,
+            criticalAlert: false,
+            provisional: false,
+            sound: true,
+          );
 
-        String? fcmToken = await fcm.getToken();
-
-        print("--fcm token--");
-        print(fcmToken);
-        if (is_logged_in.$ == true) {
-          // update device token
-          var deviceTokenUpdateResponse = await ProfileRepository().getDeviceTokenUpdateResponse(fcmToken!);
+          final String? fcmToken = await fcm.getToken();
+          if (fcmToken != null &&
+              fcmToken.isNotEmpty &&
+              is_logged_in.$ == true) {
+            await ProfileRepository().getDeviceTokenUpdateResponse(fcmToken);
+          }
+        } catch (e) {
+          debugPrint('FCM setup skipped during signup: $e');
         }
       }
 
-      // context.go("/");
+      if (!mounted) return;
 
-      if ((mail_verification_status.$ && _register_by == "email") || _register_by == "phone") {
+      if ((mail_verification_status.$ && _register_by == "email") ||
+          _register_by == "phone") {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) {
-              return Otp(
-                  // verify_by: _register_by,
-                  // user_id: signupResponse.user_id,
-                  );
-            },
+            builder: (context) => Otp(),
           ),
         );
+      } else {
+        context.go("/");
       }
-      //else {
-      //   Navigator.push(
-      //     context,
-      //     MaterialPageRoute(
-      //       builder: (context) {
-      //         return Home();
-      //       },
-      //     ),
-      //   );
-      // }
+    } catch (e) {
+      debugPrint('Signup request error: $e');
+      if (mounted) {
+        AppSnackBar.error(
+          AppLocalizations.of(context).network_error,
+          context: context,
+        );
+      }
+    } finally {
+      Loading.close();
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
-    final screenWidth = MediaQuery.of(context).size.width;
+    final local = AppLocalizations.of(context);
     return AuthScreen.buildScreen(
       context,
-      "${AppLocalizations.of(context).join_ucf} ${AppConfig.app_name}",
-      buildBody(context, screenWidth),
+      "${local.join_ucf} ${AppConfig.app_name}",
+      buildBody(context),
     );
   }
 
-  Column buildBody(BuildContext context, double screenWidth) {
+  Widget buildBody(BuildContext context) {
+    final local = AppLocalizations.of(context);
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: screenWidth * (3 / 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  AppLocalizations.of(context).name_ucf,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: SizedBox(
-                  height: 36,
-                  child: TextField(
-                    controller: _nameController,
-                    autofocus: false,
-                    decoration: InputDecorations.buildInputDecoration_1(
-                      hint_text: AppLocalizations.of(context).enter_your_name,
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  AppLocalizations.of(context).email_ucf,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    SizedBox(
-                      height: 36,
-                      child: TextField(
-                        controller: _emailController,
-                        autofocus: false,
-                        decoration: InputDecorations.buildInputDecoration_1(
-                          hint_text: AppLocalizations.of(context).enter_email,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  AppLocalizations.of(context).phone_ucf,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    SizedBox(
-                      height: 36,
-                      child: CustomInternationalPhoneNumberInput(
-                        countries: countries_code,
-                        onInputChanged: (PhoneNumber number) {
-                          print(number.phoneNumber);
-                          setState(() {
-                            _phone = number.phoneNumber;
-                            _country_code = number.dialCode;
-                          });
-                        },
-                        onInputValidated: (bool value) {
-                          print(value);
-                        },
-                        selectorConfig: SelectorConfig(
-                          selectorType: PhoneInputSelectorType.DIALOG,
-                        ),
-                        ignoreBlank: false,
-                        autoValidateMode: AutovalidateMode.disabled,
-                        selectorTextStyle: TextStyle(
-                          color: MyTheme.font_grey,
-                        ),
-                        initialValue: PhoneNumber(
-                          isoCode: initialCountry,
-                          dialCode: _country_code,
-                        ),
-                        textFieldController: _phoneNumberController,
-                        formatInput: true,
-                        keyboardType: TextInputType.numberWithOptions(
-                          signed: true,
-                          decimal: true,
-                        ),
-                        inputDecoration: InputDecorations.buildInputDecoration_phone(
-                          hint_text: "01XXX XXX XXX",
-                        ),
-                        onSaved: (PhoneNumber number) {
-                          //print('On Saved: $number');
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  AppLocalizations.of(context).password_ucf,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    SizedBox(
-                      height: 36,
-                      child: TextField(
-                        controller: _passwordController,
-                        autofocus: false,
-                        obscureText: true,
-                        enableSuggestions: false,
-                        autocorrect: false,
-                        decoration: InputDecorations.buildInputDecoration_1(
-                          hint_text: "• • • • • • • •",
-                        ),
-                      ),
-                    ),
-                    Text(
-                      AppLocalizations.of(
-                        context,
-                      ).password_must_contain_at_least_6_characters,
-                      style: TextStyle(
-                        color: MyTheme.textfield_grey,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  AppLocalizations.of(context).retype_password_ucf,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: SizedBox(
-                  height: 36,
-                  child: TextField(
-                    controller: _passwordConfirmController,
-                    autofocus: false,
-                    obscureText: true,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    decoration: InputDecorations.buildInputDecoration_1(
-                      hint_text: "• • • • • • • •",
-                    ),
-                  ),
-                ),
-              ),
-              if (google_recaptcha.$)
-                SizedBox(
-                  height: _isCaptchaShowing ? 350 : 50,
-                  width: 300,
-                  child: Captcha(
-                    (keyValue) {
-                      googleRecaptchaKey = keyValue;
-                      setState(() {});
-                    },
-                    handleCaptcha: (data) {
-                      if (_isCaptchaShowing.toString() != data) {
-                        _isCaptchaShowing = data;
-                        setState(() {});
-                      }
-                    },
-                    //  isIOS: Platform.isIOS,
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(top: 20.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      // height: 15,
-                      // width: 10,
-                      child: Checkbox(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        value: _isAgree,
-                        onChanged: (newValue) {
-                          _isAgree = newValue;
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 8.0),
-                        child: SizedBox(
-                          width: DeviceInfo(context).width! - 130,
-                          child: RichText(
-                            maxLines: 2,
-                            text: TextSpan(
-                              style: TextStyle(
-                                color: MyTheme.font_grey,
-                                fontSize: 12,
-                              ),
-                              children: [
-                                TextSpan(text: AppLocalizations.of(context).i_agree_to_the_ucf),
-                                TextSpan(
-                                  recognizer: TapGestureRecognizer()
-                                    ..onTap = () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (
-                                            context,
-                                          ) =>
-                                              CommonWebviewScreen(
-                                            page_name: "Terms Conditions",
-                                            url: "${AppConfig.RAW_BASE_URL}/mobile-page/terms",
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  style: TextStyle(color: MyTheme.accent_color),
-                                  text: " ${AppLocalizations.of(context).terms_conditions_ucf}",
-                                ),
-                                TextSpan(text: " ${AppLocalizations.of(context).and_ucf}"),
-                                TextSpan(
-                                  recognizer: TapGestureRecognizer()
-                                    ..onTap = () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (
-                                            context,
-                                          ) =>
-                                              CommonWebviewScreen(
-                                            page_name: "Privacy Policy",
-                                            url: "${AppConfig.RAW_BASE_URL}/mobile-page/privacy-policy",
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  text: " ${AppLocalizations.of(context).privacy_policy_ucf}",
-                                  style: TextStyle(color: MyTheme.accent_color),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 30.0),
-                child: SizedBox(
-                  height: 45,
-                  child: Btn.minWidthFixHeight(
-                    minWidth: MediaQuery.of(context).size.width,
-                    height: 50,
-                    color: MyTheme.accent_color,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(6.0),
-                      ),
-                    ),
-                    child: Text(
-                      AppLocalizations.of(context).sign_up_ucf,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onPressed: _isAgree!
-                        ? () {
-                            onPressSignUp();
-                          }
-                        : null,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 20.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Center(
-                      child: Text(
-                        AppLocalizations.of(context).already_have_an_account,
-                        style: TextStyle(
-                          color: MyTheme.font_grey,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    InkWell(
-                      child: Text(
-                        AppLocalizations.of(context).log_in,
-                        style: TextStyle(
-                          color: MyTheme.accent_color,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) {
-                              return Login();
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        // Name
+        AuthScreen.buildFieldLabel(local.name_ucf),
+        TextField(
+          controller: _nameController,
+          keyboardType: TextInputType.name,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.name],
+          style: TextStyle(
+            color: MyTheme.dark_font_grey,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
           ),
+          decoration: AuthScreen.buildInputDecoration(
+            hintText: local.enter_your_name,
+            prefixIcon: Icons.person_outline_rounded,
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Email
+        AuthScreen.buildFieldLabel(local.email_ucf),
+        TextField(
+          controller: _emailController,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.email],
+          style: TextStyle(
+            color: MyTheme.dark_font_grey,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          decoration: AuthScreen.buildInputDecoration(
+            hintText: local.enter_email,
+            prefixIcon: Icons.email_outlined,
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Phone (Kuwait default +965)
+        AuthScreen.buildFieldLabel(local.phone_ucf),
+        AuthScreen.buildPhoneFieldContainer(
+          child: CustomInternationalPhoneNumberInput(
+            countries: countries_code,
+            onInputChanged: (PhoneNumber number) {
+              setState(() {
+                _phone = number.phoneNumber;
+                _country_code = number.dialCode;
+              });
+            },
+            onInputValidated: (bool value) {},
+            selectorConfig: const SelectorConfig(
+              selectorType: PhoneInputSelectorType.DROPDOWN,
+              showFlags: true,
+              trailingSpace: false,
+            ),
+            ignoreBlank: false,
+            autoValidateMode: AutovalidateMode.disabled,
+            selectorTextStyle: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            ),
+            textStyle: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            initialValue: PhoneNumber(
+              isoCode: initialCountry,
+              dialCode: _country_code,
+            ),
+            textFieldController: _phoneNumberController,
+            formatInput: true,
+            keyboardType: TextInputType.phone,
+            keyboardAction: TextInputAction.next,
+            inputDecoration: AuthScreen.buildPhoneInputDecoration(
+              hintText: "5XXX XXXX",
+            ),
+            onSaved: (PhoneNumber number) {},
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Password
+        AuthScreen.buildFieldLabel(local.password_ucf),
+        TextField(
+          controller: _passwordController,
+          obscureText: _obscurePassword,
+          enableSuggestions: false,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.newPassword],
+          style: TextStyle(
+            color: MyTheme.dark_font_grey,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          decoration: AuthScreen.buildInputDecoration(
+            hintText: "• • • • • • • •",
+            prefixIcon: Icons.lock_outline_rounded,
+            suffixIcon: IconButton(
+              splashRadius: 20,
+              onPressed: () {
+                setState(() {
+                  _obscurePassword = !_obscurePassword;
+                });
+              },
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: MyTheme.font_grey,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            const Icon(
+              Icons.info_outline_rounded,
+              size: 14,
+              color: MyTheme.font_grey,
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                local.password_must_contain_at_least_6_characters,
+                style: const TextStyle(
+                  color: MyTheme.font_grey,
+                  fontSize: 11.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // Confirm Password
+        AuthScreen.buildFieldLabel(local.retype_password_ucf),
+        TextField(
+          controller: _passwordConfirmController,
+          obscureText: _obscureConfirmPassword,
+          enableSuggestions: false,
+          autocorrect: false,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) {
+            if (_isAgree) onPressSignUp();
+          },
+          style: TextStyle(
+            color: MyTheme.dark_font_grey,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          decoration: AuthScreen.buildInputDecoration(
+            hintText: "• • • • • • • •",
+            prefixIcon: Icons.lock_outline_rounded,
+            suffixIcon: IconButton(
+              splashRadius: 20,
+              onPressed: () {
+                setState(() {
+                  _obscureConfirmPassword = !_obscureConfirmPassword;
+                });
+              },
+              icon: Icon(
+                _obscureConfirmPassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: MyTheme.font_grey,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+
+        // Google Recaptcha (preserved when enabled)
+        if (google_recaptcha.$) ...[
+          const SizedBox(height: 14),
+          Center(
+            child: SizedBox(
+              height: _isCaptchaShowing ? 350 : 50,
+              width: 300,
+              child: Captcha(
+                (keyValue) {
+                  googleRecaptchaKey = keyValue;
+                  setState(() {});
+                },
+                handleCaptcha: (data) {
+                  if (_isCaptchaShowing != data) {
+                    _isCaptchaShowing = data;
+                    setState(() {});
+                  }
+                },
+              ),
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+
+        // Terms & Privacy Policy consent box
+        InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _isAgree = !_isAgree;
+            });
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              color: MyTheme.mainColor,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: _isAgree
+                    ? MyTheme.accent_color.withValues(alpha: 0.45)
+                    : MyTheme.light_grey,
+                width: 1.1,
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Checkbox(
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    activeColor: MyTheme.accent_color,
+                    side: const BorderSide(
+                      color: MyTheme.font_grey,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    value: _isAgree,
+                    onChanged: (newValue) {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _isAgree = newValue ?? false;
+                      });
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: RichText(
+                    text: TextSpan(
+                      style: TextStyle(
+                        color: MyTheme.dark_font_grey,
+                        fontSize: 12.5,
+                        height: 1.45,
+                      ),
+                      children: [
+                        TextSpan(text: local.i_agree_to_the_ucf),
+                        TextSpan(
+                          recognizer: TapGestureRecognizer()
+                            ..onTap = () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => CommonWebviewScreen(
+                                    page_name: "Terms Conditions",
+                                    url:
+                                        "${AppConfig.RAW_BASE_URL}/mobile-page/terms",
+                                  ),
+                                ),
+                              );
+                            },
+                          style: const TextStyle(
+                            color: MyTheme.accent_color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          text: " ${local.terms_conditions_ucf}",
+                        ),
+                        TextSpan(text: " ${local.and_ucf}"),
+                        TextSpan(
+                          recognizer: TapGestureRecognizer()
+                            ..onTap = () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => CommonWebviewScreen(
+                                    page_name: "Privacy Policy",
+                                    url:
+                                        "${AppConfig.RAW_BASE_URL}/mobile-page/privacy-policy",
+                                  ),
+                                ),
+                              );
+                            },
+                          text: " ${local.privacy_policy_ucf}",
+                          style: const TextStyle(
+                            color: MyTheme.accent_color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
+        // Primary Sign Up CTA
+        AuthScreen.buildPrimaryButton(
+          label: local.sign_up_ucf,
+          isLoading: _isSubmitting,
+          onPressed: _isAgree ? onPressSignUp : null,
+        ),
+
+        const SizedBox(height: 18),
+
+        // Already have an account -> Login
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              local.already_have_an_account,
+              style: const TextStyle(
+                color: MyTheme.font_grey,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const Login()),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    local.log_in,
+                    style: const TextStyle(
+                      color: MyTheme.accent_color,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

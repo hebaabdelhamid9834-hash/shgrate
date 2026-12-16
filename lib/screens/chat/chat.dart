@@ -12,6 +12,7 @@ import 'package:flutter_chat_bubble/chat_bubble.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:shimmer/shimmer.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Chat extends StatefulWidget {
   const Chat({
@@ -31,7 +32,7 @@ class Chat extends StatefulWidget {
   _ChatState createState() => _ChatState();
 }
 
-class _ChatState extends State<Chat> {
+class _ChatState extends State<Chat> with SafeSetStateMixin<Chat>{
   final TextEditingController _chatTextController = TextEditingController();
   final ScrollController _chatScrollController = ScrollController();
   final ScrollController _xcrollController = ScrollController();
@@ -50,10 +51,18 @@ class _ChatState extends State<Chat> {
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
 
     fetchData();
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    _chatTextController.dispose();
+    _chatScrollController.dispose();
+    _xcrollController.dispose();
+    super.dispose();
   }
 
   fetchData() async {
@@ -61,10 +70,13 @@ class _ChatState extends State<Chat> {
       conversation_id: widget.conversation_id,
       page: _page,
     );
+    if (!mounted) return;
     _list.addAll(messageResponse.data);
     _isInitial = false;
     _showLoadingContainer = false;
-    _last_id = _list[0].id;
+    if (_list.isNotEmpty) {
+      _last_id = _list[0].id;
+    }
     setState(() {});
 
     fetch_new_message();
@@ -114,11 +126,15 @@ class _ChatState extends State<Chat> {
     }
   }
 
-  fetch_new_message() async {
-    await Future.delayed(const Duration(seconds: 5), () {
+  fetch_new_message() {
+    if (!mounted) return;
+    timer?.cancel();
+    timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) {
+        timer?.cancel();
+        return;
+      }
       get_new_message();
-    }).then((value) {
-      fetch_new_message();
     });
   }
 
@@ -127,13 +143,14 @@ class _ChatState extends State<Chat> {
       conversation_id: widget.conversation_id,
       last_message_id: _last_id,
     );
+    if (!mounted) return;
 
     _list = [messageResponse.data, _list].expand((x) => x).toList(); //prepend
-    _last_id = _list[0].id;
-
-    if (mounted) {
-      setState(() {});
+    if (_list.isNotEmpty) {
+      _last_id = _list[0].id;
     }
+
+    setState(() {});
   }
 
   @override
@@ -173,7 +190,7 @@ class _ChatState extends State<Chat> {
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: Container(
@@ -199,6 +216,10 @@ class _ChatState extends State<Chat> {
                     placeholder: 'assets/placeholder.png',
                     image: widget.messenger_image!,
                     fit: BoxFit.contain,
+                    imageErrorBuilder: (_, __, ___) => Image.asset(
+                      'assets/placeholder.png',
+                      fit: BoxFit.contain,
+                    ),
                   ),
                 ),
               ),

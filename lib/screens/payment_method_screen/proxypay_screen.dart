@@ -15,6 +15,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class ProxypayScreen extends StatefulWidget {
   double? amount;
@@ -36,7 +37,7 @@ class ProxypayScreen extends StatefulWidget {
   _ProxypayScreenState createState() => _ProxypayScreenState();
 }
 
-class _ProxypayScreenState extends State<ProxypayScreen> {
+class _ProxypayScreenState extends State<ProxypayScreen> with SafeSetStateMixin<ProxypayScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

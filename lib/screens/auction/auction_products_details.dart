@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/text_styles.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
@@ -12,7 +15,6 @@ import 'package:active_ecommerce_cms_demo_app/repositories/chat_repository.dart'
 import 'package:active_ecommerce_cms_demo_app/screens/auth/login.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/brand_products.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/chat/chat.dart';
-import 'package:active_ecommerce_cms_demo_app/screens/checkout/cart.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/common_webview_screen.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/seller_details.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/video_description_screen.dart';
@@ -42,8 +44,10 @@ class AuctionProductsDetails extends StatefulWidget {
   _AuctionProductsDetailsState createState() => _AuctionProductsDetailsState();
 }
 
-class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with TickerProviderStateMixin {
+class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
+    with TickerProviderStateMixin, SafeSetStateMixin<AuctionProductsDetails> {
   bool _showCopied = false;
+  Timer? _copyTimer;
   String _appbarPriceString = ". . .";
   int _currentImage = 0;
   final ScrollController _mainScrollController = ScrollController(
@@ -91,6 +95,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
     ).animate(_ColorAnimationController);
 
     _mainScrollController.addListener(() {
+      if (!mounted || !_mainScrollController.hasClients) return;
       _scrollPosition = _mainScrollController.position.pixels;
 
       if (_mainScrollController.position.userScrollDirection == ScrollDirection.forward) {
@@ -116,16 +121,19 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
     super.initState();
   }
 
-  // @override
-  // void dispose() {
-  //   _mainScrollController.dispose();
-  //   _variantScrollController.dispose();
-  //   _imageScrollController.dispose();
-  //   _colorScrollController.dispose();
-  //   // countDownTimercontroller.dispose();
-  //   _bidPriceController.dispose();
-  //   super.dispose();
-  // }
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    _mainScrollController.dispose();
+    _variantScrollController.dispose();
+    _imageScrollController.dispose();
+    _colorScrollController.dispose();
+    _ColorAnimationController.dispose();
+    sellerChatTitleController.dispose();
+    sellerChatMessageController.dispose();
+    _bidPriceController.dispose();
+    super.dispose();
+  }
 
   onPressBidPlace() async {
     var bidPlacedResponse = await AuctionProductsRepository().placeBidResponse(
@@ -146,6 +154,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
 
   fetchAuctionProductDetails() async {
     var auctionproductDetailsResponse = await AuctionProductsRepository().getAuctionProductsDetails(widget.slug);
+    if (!mounted) return;
 
     if (auctionproductDetailsResponse.auctionProduct!.isNotEmpty) {
       _auctionproductDetails = auctionproductDetailsResponse.auctionProduct![0];
@@ -191,16 +200,20 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
   }
 
   onPopped(value) async {
+    if (!mounted) return;
     reset();
     fetchAll();
   }
 
-  onCopyTap(setState) {
-    setState(() {
+  onCopyTap(StateSetter dialogSetState, BuildContext dialogContext) {
+    if (!mounted || !dialogContext.mounted) return;
+    dialogSetState(() {
       _showCopied = true;
     });
-    Timer timer = Timer(Duration(seconds: 3), () {
-      setState(() {
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !dialogContext.mounted) return;
+      dialogSetState(() {
         _showCopied = false;
       });
     });
@@ -209,7 +222,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
   onPressShare(context) {
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, StateSetter setState) {
             return AlertDialog(
@@ -242,18 +255,18 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                             style: TextStyle(color: MyTheme.medium_grey),
                           ),
                           onPressed: () {
-                            onCopyTap(setState);
+                            onCopyTap(setState, dialogContext);
                             // todo:: copy to clip board implement this old code not working
 
                             Clipboard.setData(
                               ClipboardData(text: _auctionproductDetails.link),
                             ).then((_) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("تم نسخ الرابط"),
-                                  behavior: SnackBarBehavior.floating,
-                                  duration: Duration(milliseconds: 300),
-                                ),
+                              if (!context.mounted) return;
+                              AppSnackBar.success(
+                                "تم نسخ الرابط",
+                                context: context,
+                                icon: Icons.link_rounded,
+                                duration: const Duration(seconds: 2),
                               );
                             });
                           },
@@ -600,31 +613,6 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
   @override
   Widget build(BuildContext context) {
     final double statusBarHeight = MediaQuery.of(context).padding.top;
-    SnackBar addedToCartSnackbar = SnackBar(
-      content: Text(
-        AppLocalizations.of(context).added_to_cart,
-        style: TextStyle(color: MyTheme.font_grey),
-      ),
-      backgroundColor: MyTheme.soft_accent_color,
-      duration: const Duration(seconds: 3),
-      action: SnackBarAction(
-        label: AppLocalizations.of(context).show_cart_all_capital,
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) {
-                return Cart(has_bottomnav: false);
-              },
-            ),
-          ).then((value) {
-            onPopped(value);
-          });
-        },
-        textColor: MyTheme.accent_color,
-        disabledTextColor: Colors.grey,
-      ),
-    );
 
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
@@ -702,7 +690,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                     Builder(
                       builder: (context) => InkWell(
                         onTap: () {
-                          return Navigator.of(context).pop();
+                          UsefulElements.safePop(context);
                         },
                         child: Container(
                           decoration: BoxDecorations.buildCircularButtonDecoration_1(),
@@ -1131,6 +1119,10 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                           placeholder: 'assets/placeholder.png',
                           image: _auctionproductDetails.shopLogo,
                           fit: BoxFit.cover,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                     ),
@@ -1569,7 +1561,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: SizedBox(
@@ -1703,6 +1695,12 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                     enableRotation: true,
                     heroAttributes: const PhotoViewHeroAttributes(tag: "someTag"),
                     imageProvider: NetworkImage(path),
+                    errorBuilder: (_, __, ___) => Center(
+                      child: Image.asset(
+                        'assets/placeholder_rectangle.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
                   ),
                   Align(
                     alignment: Alignment.topRight,
@@ -1831,6 +1829,10 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                             placeholder: 'assets/placeholder.png',
                             image: _productImageList[index],
                             fit: BoxFit.contain,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                       ),
@@ -1852,6 +1854,10 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                   placeholder: 'assets/placeholder_rectangle.png',
                   image: _productImageList[_currentImage],
                   fit: BoxFit.scaleDown,
+                  imageErrorBuilder: (_, __, ___) => Image.asset(
+                    'assets/placeholder_rectangle.png',
+                    fit: BoxFit.scaleDown,
+                  ),
                 ),
               ),
             ),
@@ -1904,6 +1910,10 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails> with Ti
                           placeholder: 'assets/placeholder_rectangle.png',
                           image: i,
                           fit: BoxFit.fitHeight,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder_rectangle.png',
+                            fit: BoxFit.fitHeight,
+                          ),
                         ),
                       ),
                     ),

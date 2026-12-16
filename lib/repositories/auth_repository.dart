@@ -14,7 +14,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/api-request.dart';
 class AuthRepository {
   String cleanInput(String? value) {
     if (value == null) return '';
-    return value.replaceAll(RegExp(r'[^a-zA-Z0-9@.]'), '');
+    return value.trim().replaceAll(RegExp(r'[^a-zA-Z0-9@._+\-]'), '');
   }
 
   String normalizePhone(String? value, {String? countryCode}) {
@@ -178,10 +178,19 @@ class AuthRepository {
     return confirmCodeResponseFromJson(response.body);
   }
 
-  Future<PasswordForgetResponse> getPasswordForgetResponse(String? emailOrPhone, String sendCodeBy) async {
-    final cleanedEmail = cleanInput(emailOrPhone);
+  Future<PasswordForgetResponse> getPasswordForgetResponse(
+    String? emailOrPhone,
+    String sendCodeBy, {
+    String? countryCode,
+  }) async {
+    final cleanedInput = sendCodeBy == 'phone'
+        ? normalizePhone(emailOrPhone, countryCode: countryCode)
+        : cleanInput(emailOrPhone);
 
-    var postBody = jsonEncode({"phone": "$cleanedEmail", "send_code_by": sendCodeBy});
+    var postBody = jsonEncode({
+      "phone": cleanedInput,
+      "send_code_by": sendCodeBy,
+    });
 
     String url = ("${AppConfig.BASE_URL}/auth/password/forget_request");
     final response = await ApiRequest.post(

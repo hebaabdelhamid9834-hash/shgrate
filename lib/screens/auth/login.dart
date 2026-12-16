@@ -4,10 +4,9 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/input_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/intl_phone_input.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/loading.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/auth_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
@@ -40,8 +39,8 @@ class Login extends StatefulWidget {
   _LoginState createState() => _LoginState();
 }
 
-class _LoginState extends State<Login> {
-  String _login_by = "email"; //phone or email
+class _LoginState extends State<Login> with SafeSetStateMixin<Login> {
+  String _login_by = "email"; // phone or email
   // Shgarde primarily serves Kuwait. Keep the phone selector aligned with
   // the backend's default country instead of falling back to the package's
   // first/US country when no value has been entered yet.
@@ -49,11 +48,12 @@ class _LoginState extends State<Login> {
 
   String? _phone = "";
   String? _country_code = "+965";
+  bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
-  // PhoneNumber phoneCode = PhoneNumber(isoCode: 'US', dialCode: "+1");
   var countries_code = <String?>[];
 
-  //controllers
+  // controllers
   final TextEditingController _phoneNumberController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
@@ -72,132 +72,148 @@ class _LoginState extends State<Login> {
 
   @override
   void initState() {
-    //on Splash Screen hide statusbar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.bottom],
-    );
     super.initState();
     fetch_country();
   }
 
   Future<void> fetch_country() async {
-    var data = await AddressRepository().getCountryList();
-    if (!mounted) return;
+    try {
+      var data = await AddressRepository().getCountryList();
+      if (!mounted) return;
 
-    setState(() {
-      countries_code = (data.countries ?? []).map<String?>((country) => country.code).toList();
-    });
+      final loaded = (data.countries ?? [])
+          .map<String?>((country) => country.code)
+          .where((code) => code != null && code.isNotEmpty)
+          .toList();
+      if (loaded.isNotEmpty) {
+        setState(() {
+          countries_code = loaded;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load country list: $e');
+    }
   }
 
   @override
   void dispose() {
-    //before going to other screen show statusbar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
-    );
+    _phoneNumberController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> onPressedLogin(ctx) async {
+  Future<void> onPressedLogin(BuildContext ctx) async {
+    if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
 
-    var email = _emailController.text.toString();
-    var password = _passwordController.text.toString();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
 
-    if (_login_by == 'email' && email == "") {
+    if (_login_by == 'email' && email.isEmpty) {
       ToastComponent.showDialog(AppLocalizations.of(context).enter_email);
       return;
-    } else if (_login_by == 'phone' && _phone == "") {
+    } else if (_login_by == 'phone' && (_phone == null || _phone!.trim().isEmpty)) {
       ToastComponent.showDialog(
         AppLocalizations.of(context).enter_phone_number,
       );
       return;
-    } else if (password == "") {
+    } else if (password.isEmpty) {
       ToastComponent.showDialog(AppLocalizations.of(context).enter_password);
       return;
     }
 
+    setState(() {
+      _isSubmitting = true;
+    });
     Loading.show(context);
-    print("_emailController ${_emailController.text}");
 
-    print("_login_by ${_login_by}");
+    try {
+      var loginResponse = await AuthRepository().getLoginResponse(
+        _login_by == 'email' ? email : _phone,
+        password,
+        _login_by,
+        countryCode: _login_by == 'phone' ? _country_code : "",
+      );
 
-    var loginResponse = await AuthRepository().getLoginResponse(
-      _login_by == 'email' ? _emailController.text : _phone,
-      password,
-      _login_by,
-      countryCode: _login_by == 'phone' ? _country_code : "",
-    );
-    Loading.close();
+      Loading.close();
 
-    // empty temp user id after logged in
-    temp_user_id.$ = "";
-    temp_user_id.save();
-
-    if (loginResponse.result == false) {
-      if (loginResponse.message.runtimeType == List) {
-        ToastComponent.showDialog(loginResponse.message!.join("\n"));
+      if (loginResponse.result == false) {
+        final msg = loginResponse.message;
+        if (msg is List) {
+          ToastComponent.showDialog(msg.join("\n"));
+          return;
+        }
+        ToastComponent.showDialog(msg?.toString() ?? '');
         return;
       }
-      ToastComponent.showDialog(loginResponse.message!.toString());
-    } else {
-      debugPrint("in the success block ");
 
-      ToastComponent.showDialog(loginResponse.message!);
+      // Clear guest temp_user_id ONLY after login succeeds so a failed attempt
+      // never wipes the guest shopping cart.
+      temp_user_id.$ = "";
+      temp_user_id.save();
+
+      if (loginResponse.message != null) {
+        ToastComponent.showDialog(loginResponse.message.toString());
+      }
 
       AuthHelper().setUserData(loginResponse);
       await _trackLogin(loginResponse.user, _login_by);
 
-      // push notification starts
+      // Push notification token sync
       if (OtherConfig.USE_PUSH_NOTIFICATION) {
-        final FirebaseMessaging fcm = FirebaseMessaging.instance;
-
-        await fcm.requestPermission(
-          alert: true,
-          announcement: false,
-          badge: true,
-          carPlay: false,
-          criticalAlert: false,
-          provisional: false,
-          sound: true,
-        );
-
-        String? fcmToken;
         try {
-          fcmToken = await fcm.getToken();
-        } catch (e) {
-          debugPrint('Caught exception: $e');
-        }
+          final FirebaseMessaging fcm = FirebaseMessaging.instance;
+          await fcm.requestPermission(
+            alert: true,
+            announcement: false,
+            badge: true,
+            carPlay: false,
+            criticalAlert: false,
+            provisional: false,
+            sound: true,
+          );
 
-        debugPrint("--fcm token--");
-        // debugPrint("token: $fcmToken");
-        // update device token
-        if (fcmToken != null && is_logged_in.$) {
-          var deviceTokenUpdateResponse = await ProfileRepository().getDeviceTokenUpdateResponse(fcmToken);
+          final String? fcmToken = await fcm.getToken();
+          if (fcmToken != null && fcmToken.isNotEmpty && is_logged_in.$) {
+            await ProfileRepository().getDeviceTokenUpdateResponse(fcmToken);
+          }
+        } catch (e) {
+          debugPrint('FCM setup skipped: $e');
         }
       }
 
-      // redirect
-      if (loginResponse.user!.emailVerified!) {
+      if (!mounted) return;
+
+      // Redirect preserving existing verification behavior
+      if (loginResponse.user?.emailVerified == true) {
         context.push("/");
       } else {
-        if ((mail_verification_status.$ && _login_by == "email") || (mail_verification_status.$ && _login_by == "phone")) {
+        if ((mail_verification_status.$ && _login_by == "email") ||
+            (mail_verification_status.$ && _login_by == "phone")) {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) {
-                return Otp(
-                    // verify_by: _register_by,
-                    // user_id: signupResponse.user_id,
-                    );
-              },
+              builder: (context) => Otp(),
             ),
           );
         } else {
           context.push("/");
         }
+      }
+    } catch (e) {
+      debugPrint('Login request error: $e');
+      if (mounted) {
+        ToastComponent.showDialog(
+          AppLocalizations.of(context).network_error,
+        );
+      }
+    } finally {
+      Loading.close();
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
       }
     }
   }
@@ -209,8 +225,6 @@ class _LoginState extends State<Login> {
       );
 
       if (facebookLogin.status == LoginStatus.success) {
-        // get the user data
-        // by default we get the userId, email,name and picture
         final userData = await FacebookAuth.instance.getUserData();
         var loginResponse = await AuthRepository().getSocialLoginResponse(
           "facebook",
@@ -219,97 +233,74 @@ class _LoginState extends State<Login> {
           userData['id'].toString(),
           access_token: facebookLogin.accessToken!.tokenString,
         );
-        // debugPrint("..........................${loginResponse.toString()}");
         if (loginResponse.result == false) {
-          ToastComponent.showDialog(loginResponse.message!);
+          ToastComponent.showDialog(loginResponse.message?.toString() ?? '');
         } else {
-          ToastComponent.showDialog(loginResponse.message!);
-
+          ToastComponent.showDialog(loginResponse.message?.toString() ?? '');
+          temp_user_id.$ = "";
+          temp_user_id.save();
           AuthHelper().setUserData(loginResponse);
           await _trackLogin(loginResponse.user, "facebook");
+          if (!mounted) return;
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (context) {
-                return Main();
-              },
-            ),
+            MaterialPageRoute(builder: (context) => Main()),
           );
           FacebookAuth.instance.logOut();
         }
-        // final userData = await FacebookAuth.instance.getUserData(fields: "email,birthday,friends,gender,link");
       } else {
-        debugPrint("....Facebook auth Failed.........");
-        // debugPrint(facebookLogin.status);
-        // debugPrint(facebookLogin.message);
+        debugPrint("Facebook auth failed: ${facebookLogin.status}");
       }
     } on Exception catch (e) {
       debugPrint(e.toString());
-      // TODO
     }
   }
 
   Future<void> onPressedGoogleLogin() async {
-    debugPrint("===== Google Login Started =====");
-
     if (!GoogleSignIn.instance.supportsAuthenticate()) {
-      debugPrint("❌ GoogleSignIn not supported on this device");
-      ToastComponent.showDialog("تسجيل الدخول باستخدام Google غير مدعوم على هذا الجهاز");
+      ToastComponent.showDialog(
+        "تسجيل الدخول باستخدام Google غير مدعوم على هذا الجهاز",
+      );
       return;
     }
-
-    debugPrint("✔ Device supports GoogleSignIn.authenticate()");
 
     StreamSubscription? sub;
     final completer = Completer<GoogleSignInAccount?>();
 
     try {
-      debugPrint("👂 Listening to Google authenticationEvents...");
-
       sub = GoogleSignIn.instance.authenticationEvents.listen((event) {
-        debugPrint("🔔 Google Event Received: $event");
-
         if (event is GoogleSignInAuthenticationEventSignIn) {
-          debugPrint("✔ User Signed In Event Captured");
           sub?.cancel();
           if (!completer.isCompleted) completer.complete(event.user);
-        } else if (event is GoogleSignInAuthenticationEventSignOut) {
-          debugPrint("ℹ️ User Signed Out Event Captured");
         }
       }, onError: (e) {
-        debugPrint("❌ Event Stream Error: $e");
         if (!completer.isCompleted) completer.completeError(e);
       });
 
-      debugPrint("🚀 Triggering GoogleSignIn.authenticate()...");
       await GoogleSignIn.instance.authenticate();
-      debugPrint("⌛ Waiting for user selection...");
 
       final GoogleSignInAccount? googleUser = await completer.future.timeout(
         const Duration(seconds: 30),
         onTimeout: () {
-          debugPrint("⏳ Google Sign-in Timed Out!");
           sub?.cancel();
           return null;
         },
       );
 
       if (googleUser == null) {
-        debugPrint("❌ googleUser == null (User cancelled or timeout)");
-        ToastComponent.showDialog("تم إلغاء تسجيل الدخول باستخدام Google أو انتهت المهلة");
+        ToastComponent.showDialog(
+          "تم إلغاء تسجيل الدخول باستخدام Google أو انتهت المهلة",
+        );
         return;
       }
 
-      debugPrint("🎉 User Selected: ${googleUser.email}");
-      debugPrint("📛 Display Name: ${googleUser.displayName}");
-      debugPrint("🆔 User ID: ${googleUser.id}");
-
       final googleAuth = googleUser.authentication;
       final String? idToken = googleAuth.idToken;
+      final tokenPreview = idToken != null && idToken.length > 15
+          ? '${idToken.substring(0, 15)}...'
+          : (idToken ?? '');
+      debugPrint("Google ID Token received: $tokenPreview");
 
-      debugPrint("🔑 ID Token received: ${idToken?.substring(0, 15)}...");
-
-      debugPrint("🌍 Sending data to server...");
       var loginResponse = await AuthRepository().getSocialLoginResponse(
         "google",
         googleUser.displayName,
@@ -318,125 +309,34 @@ class _LoginState extends State<Login> {
         access_token: idToken,
       );
 
-      debugPrint("📥 Server Response: ${loginResponse.toString()}");
-
       if (loginResponse.result == false) {
-        debugPrint("❌ Login failed from server: ${loginResponse.message}");
-        ToastComponent.showDialog(loginResponse.message!);
+        ToastComponent.showDialog(loginResponse.message?.toString() ?? '');
       } else {
-        debugPrint("✔ Login success — Saving user data...");
-        ToastComponent.showDialog(loginResponse.message!);
+        ToastComponent.showDialog(loginResponse.message?.toString() ?? '');
+        temp_user_id.$ = "";
+        temp_user_id.save();
         AuthHelper().setUserData(loginResponse);
         await _trackLogin(loginResponse.user, "google");
 
-        debugPrint("➡️ Navigating to Main()");
+        if (!mounted) return;
         Navigator.push(
           context,
           MaterialPageRoute(builder: (context) => Main()),
         );
       }
 
-      debugPrint("🔌 Disconnecting Google session...");
       await GoogleSignIn.instance.disconnect();
-    } on Exception catch (e, st) {
-      debugPrint("❌ Google login error: $e");
-      debugPrint("📄 StackTrace:\n$st");
+    } on Exception catch (e) {
+      debugPrint("Google login error: $e");
       ToastComponent.showDialog("فشل تسجيل الدخول باستخدام Google: $e");
     } finally {
-      debugPrint("🧹 Cleaning subscription...");
       await sub?.cancel();
     }
-
-    debugPrint("===== Google Login Finished =====");
   }
-  // Future<void> onPressedGoogleLogin() async {
-  //   try {
-  //     final GoogleSignInAccount googleUser = (await GoogleSignIn().signIn())!;
-
-  //     debugPrint(googleUser.toString());
-
-  //     GoogleSignInAuthentication googleSignInAuthentication = googleUser.authentication;
-  //     String? accessToken = googleSignInAuthentication.accessToken;
-
-  //     // debugPrint("displayName ${googleUser.displayName}");
-  //     // debugPrint("email ${googleUser.email}");
-  //     // debugPrint("googleUser.id ${googleUser.id}");
-
-  //     var loginResponse = await AuthRepository().getSocialLoginResponse(
-  //       "google",
-  //       googleUser.displayName,
-  //       googleUser.email,
-  //       googleUser.id,
-  //       access_token: accessToken,
-  //     );
-
-  //     if (loginResponse.result == false) {
-  //       ToastComponent.showDialog(loginResponse.message!);
-  //     } else {
-  //       ToastComponent.showDialog(loginResponse.message!);
-  //       AuthHelper().setUserData(loginResponse);
-  //       Navigator.push(
-  //         context,
-  //         MaterialPageRoute(
-  //           builder: (context) {
-  //             return Main();
-  //           },
-  //         ),
-  //       );
-  //     }
-  //     GoogleSignIn().disconnect();
-  //   } on Exception catch (e) {
-  //     debugPrint("error is ....... $e");
-  //     // TODO
-  //   }
-  // }
-
-  // onPressedTwitterLogin() async {
-  //   try {
-  //     final twitterLogin = new TwitterLogin(
-  //       apiKey: SocialConfig().twitter_consumer_key,
-  //       apiSecretKey: SocialConfig().twitter_consumer_secret,
-  //       redirectURI: 'activeecommerceflutterapp://',
-  //     );
-  //     // Trigger the sign-in flow
-
-  //     final authResult = await twitterLogin.login();
-
-  //     // debugPrint("authResult");
-
-  //     // debugPrint(json.encode(authResult));
-
-  //     var loginResponse = await AuthRepository().getSocialLoginResponse(
-  //       "twitter",
-  //       authResult.user!.name,
-  //       authResult.user!.email,
-  //       authResult.user!.id.toString(),
-  //       access_token: authResult.authToken,
-  //       secret_token: authResult.authTokenSecret,
-  //     );
-
-  //     if (loginResponse.result == false) {
-  //       ToastComponent.showDialog(loginResponse.message!);
-  //     } else {
-  //       ToastComponent.showDialog(loginResponse.message!);
-  //       AuthHelper().setUserData(loginResponse);
-  //       Navigator.push(
-  //         context,
-  //         MaterialPageRoute(
-  //           builder: (context) {
-  //             return Main();
-  //           },
-  //         ),
-  //       );
-  //     }
-  //   } on Exception catch (e) {
-  //     debugPrint("error is ....... $e");
-  //     // TODO
-  //   }
-  // }
 
   String generateNonce([int length = 32]) {
-    final charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
+    const charset =
+        '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
     final random = Random.secure();
     return List.generate(
       length,
@@ -452,14 +352,9 @@ class _LoginState extends State<Login> {
   }
 
   Future<void> signInWithApple() async {
-    // To prevent replay attacks with the credential returned from Apple, we
-    // include a nonce in the credential request. When signing in with
-    // Firebase, the nonce in the id token returned by Apple, is expected to
-    // match the sha256 hash of `rawNonce`.
     final rawNonce = generateNonce();
     final nonce = sha256ofString(rawNonce);
 
-    // Request credential for the currently signed in Apple account.
     try {
       final appleCredential = await SignInWithApple.getAppleIDCredential(
         scopes: [
@@ -478,421 +373,300 @@ class _LoginState extends State<Login> {
       );
 
       if (loginResponse.result == false) {
-        ToastComponent.showDialog(loginResponse.message!);
+        ToastComponent.showDialog(loginResponse.message?.toString() ?? '');
       } else {
-        ToastComponent.showDialog(loginResponse.message!);
+        ToastComponent.showDialog(loginResponse.message?.toString() ?? '');
+        temp_user_id.$ = "";
+        temp_user_id.save();
         AuthHelper().setUserData(loginResponse);
         await _trackLogin(loginResponse.user, "apple");
+        if (!mounted) return;
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) {
-              return Main();
-            },
-          ),
+          MaterialPageRoute(builder: (context) => Main()),
         );
       }
     } on Exception catch (e) {
       debugPrint(e.toString());
-      // TODO
     }
-
-    // Create an `OAuthCredential` from the credential returned by Apple.
-    // final oauthCredential = OAuthProvider("apple.com").credential(
-    //   idToken: appleCredential.identityToken,
-    //   rawNonce: rawNonce,
-    // );
-    //debugPrint(oauthCredential.accessToken);
-
-    // Sign in the user with Firebase. If the nonce we generated earlier does
-    // not match the nonce in `appleCredential.identityToken`, sign in will fail.
-    //return await FirebaseAuth.instance.signInWithCredential(oauthCredential);
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
-    final screenWidth = MediaQuery.of(context).size.width;
+    final local = AppLocalizations.of(context);
     return AuthScreen.buildScreen(
       context,
-      "${AppLocalizations.of(context).login_to} ${AppConfig.app_name}",
-      buildBody(context, screenWidth),
+      "${local.login_to} ${AppConfig.app_name}",
+      buildBody(context),
+      subtitle: local.login_to_your_account_all_lower,
     );
   }
 
-  Widget buildBody(BuildContext context, double screenWidth) {
-    // if (countries_code.isEmpty) {
-    //   // Show loading until countries are loaded
-    //   return Center(child: CircularProgressIndicator());
-    // }
+  Widget buildBody(BuildContext context) {
+    final local = AppLocalizations.of(context);
+    final hasOtherSocial = allow_google_login.$ || allow_facebook_login.$;
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: screenWidth * (3 / 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        // RTL-safe segmented login mode switcher
+        AuthScreen.buildSegmentedToggle(
+          firstLabel: local.email_ucf,
+          firstIcon: Icons.email_outlined,
+          isFirstSelected: _login_by == "email",
+          onFirstTap: () {
+            if (_login_by != "email") {
+              setState(() => _login_by = "email");
+            }
+          },
+          secondLabel: local.login_screen_phone,
+          secondIcon: Icons.phone_android_rounded,
+          onSecondTap: () {
+            if (_login_by != "phone") {
+              setState(() => _login_by = "phone");
+            }
+          },
+        ),
+        const SizedBox(height: 18),
+
+        // Email or Phone input
+        AuthScreen.buildFieldLabel(
+          _login_by == "email" ? local.email_ucf : local.login_screen_phone,
+        ),
+        if (_login_by == "email")
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.email],
+            style: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            decoration: AuthScreen.buildInputDecoration(
+              hintText: "johndoe@example.com",
+              prefixIcon: Icons.email_outlined,
+            ),
+          )
+        else
+          AuthScreen.buildPhoneFieldContainer(
+            child: CustomInternationalPhoneNumberInput(
+              countries: countries_code,
+              onInputChanged: (PhoneNumber number) {
+                setState(() {
+                  _phone = number.phoneNumber;
+                  _country_code = number.dialCode;
+                });
+              },
+              onInputValidated: (bool value) {},
+              selectorConfig: const SelectorConfig(
+                selectorType: PhoneInputSelectorType.DROPDOWN,
+                showFlags: true,
+                trailingSpace: false,
+              ),
+              ignoreBlank: false,
+              autoValidateMode: AutovalidateMode.disabled,
+              selectorTextStyle: TextStyle(
+                color: MyTheme.dark_font_grey,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+              textStyle: TextStyle(
+                color: MyTheme.dark_font_grey,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              initialValue: PhoneNumber(
+                isoCode: initialCountry,
+                dialCode: _country_code,
+              ),
+              textFieldController: _phoneNumberController,
+              formatInput: true,
+              keyboardType: TextInputType.phone,
+              keyboardAction: TextInputAction.next,
+              inputDecoration: AuthScreen.buildPhoneInputDecoration(
+                hintText: "5XXX XXXX",
+              ),
+              onSaved: (PhoneNumber number) {},
+            ),
+          ),
+
+        const SizedBox(height: 16),
+
+        // Password input with visibility toggle
+        AuthScreen.buildFieldLabel(local.password_ucf),
+        TextField(
+          controller: _passwordController,
+          obscureText: _obscurePassword,
+          enableSuggestions: false,
+          autocorrect: false,
+          textInputAction: TextInputAction.done,
+          autofillHints: const [AutofillHints.password],
+          onSubmitted: (_) => onPressedLogin(context),
+          style: TextStyle(
+            color: MyTheme.dark_font_grey,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          decoration: AuthScreen.buildInputDecoration(
+            hintText: "• • • • • • • •",
+            prefixIcon: Icons.lock_outline_rounded,
+            suffixIcon: IconButton(
+              splashRadius: 20,
+              onPressed: () {
+                setState(() {
+                  _obscurePassword = !_obscurePassword;
+                });
+              },
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: MyTheme.font_grey,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 6),
+
+        // Forgot Password action
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PasswordForget(),
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Text(
+                  local.login_screen_forgot_password,
+                  style: const TextStyle(
+                    color: MyTheme.accent_color,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 18),
+
+        // Primary Login button
+        AuthScreen.buildPrimaryButton(
+          label: local.login_screen_log_in,
+          isLoading: _isSubmitting,
+          onPressed: () => onPressedLogin(context),
+        ),
+
+        const SizedBox(height: 18),
+
+        // Or create new account
+        AuthScreen.buildDividerWithText(local.login_screen_or_create_new_account),
+
+        const SizedBox(height: 14),
+
+        // Secondary Sign Up CTA
+        AuthScreen.buildSecondaryButton(
+          label: local.login_screen_sign_up,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const Registration(),
+              ),
+            );
+          },
+        ),
+
+        // Apple Sign-In on iOS
+        if (Platform.isIOS) ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 48,
+            width: double.infinity,
+            child: SignInWithAppleButton(
+              height: 48,
+              borderRadius: const BorderRadius.all(Radius.circular(14)),
+              text: local.sign_in_with_apple,
+              onPressed: () async {
+                signInWithApple();
+              },
+            ),
+          ),
+        ],
+
+        // Social logins (Google & Facebook; dead Twitter button hidden)
+        if (hasOtherSocial) ...[
+          const SizedBox(height: 18),
+          AuthScreen.buildDividerWithText(local.login_screen_login_with),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  _login_by == "email" ? AppLocalizations.of(context).email_ucf : AppLocalizations.of(context).login_screen_phone,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
+              if (allow_google_login.$)
+                _buildSocialButton(
+                  assetPath: "assets/google_logo.png",
+                  onTap: onPressedGoogleLogin,
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16.0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _login_by = "email";
-                          });
-                        },
-                        child: Container(
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: _login_by == "email" ? MyTheme.accent_color : Colors.grey[200],
-                            borderRadius: BorderRadius.only(
-                              topLeft: Radius.circular(8),
-                              bottomLeft: Radius.circular(8),
-                            ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              AppLocalizations.of(context).email_ucf,
-                              style: TextStyle(
-                                color: _login_by == "email" ? Colors.white : Colors.black,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _login_by = "phone";
-                          });
-                        },
-                        child: Container(
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: _login_by == "phone" ? MyTheme.accent_color : Colors.grey[200],
-                            borderRadius: BorderRadius.only(
-                              topRight: Radius.circular(8),
-                              bottomRight: Radius.circular(8),
-                            ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              AppLocalizations.of(context).login_screen_phone,
-                              style: TextStyle(
-                                color: _login_by == "phone" ? Colors.white : Colors.black,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+              if (allow_google_login.$ && allow_facebook_login.$)
+                const SizedBox(width: 14),
+              if (allow_facebook_login.$)
+                _buildSocialButton(
+                  assetPath: "assets/facebook_logo.png",
+                  onTap: onPressedFacebookLogin,
                 ),
-              ),
-              if (_login_by == "email")
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      SizedBox(
-                        height: 36,
-                        child: TextField(
-                          controller: _emailController,
-                          autofocus: false,
-                          decoration: InputDecorations.buildInputDecoration_1(
-                            hint_text: "johndoe@example.com",
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      SizedBox(
-                        height: 36,
-                        child: CustomInternationalPhoneNumberInput(
-                          countries: countries_code,
-                          onInputChanged: (PhoneNumber number) {
-                            print(number.phoneNumber);
-                            setState(() {
-                              _phone = number.phoneNumber;
-                              _country_code = number.dialCode;
-                            });
-                          },
-                          onInputValidated: (bool value) {
-                            print(value);
-                          },
-                          selectorConfig: SelectorConfig(
-                            selectorType: PhoneInputSelectorType.DIALOG,
-                          ),
-                          ignoreBlank: false,
-                          autoValidateMode: AutovalidateMode.disabled,
-                          selectorTextStyle: TextStyle(
-                            color: MyTheme.font_grey,
-                          ),
-                          initialValue: PhoneNumber(
-                            isoCode: initialCountry,
-                            dialCode: _country_code,
-                          ),
-                          textFieldController: _phoneNumberController,
-                          formatInput: true,
-                          keyboardType: TextInputType.numberWithOptions(
-                            signed: true,
-                            decimal: true,
-                          ),
-                          inputDecoration: InputDecorations.buildInputDecoration_phone(
-                            hint_text: "01XXX XXX XXX",
-                          ),
-                          onSaved: (PhoneNumber number) {
-                            //print('On Saved: $number');
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  AppLocalizations.of(context).password_ucf,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    SizedBox(
-                      height: 36,
-                      child: TextField(
-                        controller: _passwordController,
-                        autofocus: false,
-                        obscureText: true,
-                        enableSuggestions: false,
-                        autocorrect: false,
-                        decoration: InputDecorations.buildInputDecoration_1(
-                          hint_text: "• • • • • • • •",
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) {
-                              return PasswordForget();
-                            },
-                          ),
-                        );
-                      },
-                      child: Text(
-                        AppLocalizations.of(
-                          context,
-                        ).login_screen_forgot_password,
-                        style: TextStyle(
-                          color: MyTheme.accent_color,
-                          fontStyle: FontStyle.italic,
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 30.0),
-                child: Container(
-                  height: 45,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: MyTheme.textfield_grey, width: 1),
-                    borderRadius: const BorderRadius.all(Radius.circular(12.0)),
-                  ),
-                  child: Btn.minWidthFixHeight(
-                    minWidth: MediaQuery.of(context).size.width,
-                    height: 50,
-                    color: MyTheme.accent_color,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(6.0),
-                      ),
-                    ),
-                    child: Text(
-                      AppLocalizations.of(context).login_screen_log_in,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onPressed: () {
-                      onPressedLogin(context);
-                    },
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 15.0, bottom: 15),
-                child: Center(
-                  child: Text(
-                    AppLocalizations.of(
-                      context,
-                    ).login_screen_or_create_new_account,
-                    style: TextStyle(color: MyTheme.font_grey, fontSize: 12),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 45,
-                child: Btn.minWidthFixHeight(
-                  minWidth: MediaQuery.of(context).size.width,
-                  height: 50,
-                  color: MyTheme.amber,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: const BorderRadius.all(Radius.circular(6.0)),
-                  ),
-                  child: Text(
-                    AppLocalizations.of(context).login_screen_sign_up,
-                    style: TextStyle(
-                      color: MyTheme.accent_color,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) {
-                          return Registration();
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-              if (Platform.isIOS)
-                Padding(
-                  padding: const EdgeInsets.only(top: 20.0),
-                  child: SignInWithAppleButton(
-                    text: AppLocalizations.of(context).sign_in_with_apple,
-                    onPressed: () async {
-                      signInWithApple();
-                    },
-                  ),
-                ),
-              Visibility(
-                visible: allow_google_login.$ || allow_facebook_login.$,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 20.0),
-                  child: Center(
-                    child: Text(
-                      AppLocalizations.of(context).login_screen_login_with,
-                      style: TextStyle(color: MyTheme.font_grey, fontSize: 12),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 15.0),
-                child: Center(
-                  child: Container(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Visibility(
-                          visible: allow_google_login.$,
-                          child: InkWell(
-                            onTap: () {
-                              onPressedGoogleLogin();
-                            },
-                            child: SizedBox(
-                              width: 28,
-                              child: Image.asset("assets/google_logo.png"),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 15.0),
-                          child: Visibility(
-                            visible: allow_facebook_login.$,
-                            child: InkWell(
-                              onTap: () {
-                                onPressedFacebookLogin();
-                              },
-                              child: SizedBox(
-                                width: 28,
-                                child: Image.asset(
-                                  "assets/facebook_logo.png",
-                                  color: Colors.red,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (allow_twitter_login.$)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 15.0),
-                            child: InkWell(
-                              onTap: () {
-                                // onPressedTwitterLogin();
-                              },
-                              child: SizedBox(
-                                width: 28,
-                                child: Image.asset("assets/twitter_logo.png"),
-                              ),
-                            ),
-                          ),
-                        /* if (Platform.isIOS)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 15.0),
-                            // visible: true,
-                            child: A(
-                              onTap: () async {
-                                signInWithApple();
-                              },
-                              child: Container(
-                                width: 28,
-                                child: Image.asset("assets/apple_logo.png"),
-                              ),
-                            ),
-                          ),*/
-                      ],
-                    ),
-                  ),
-                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSocialButton({
+    required String assetPath,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: MyTheme.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Container(
+          width: 52,
+          height: 52,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: MyTheme.light_grey, width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
               ),
             ],
           ),
+          child: Image.asset(assetPath, fit: BoxFit.contain),
         ),
-      ],
+      ),
     );
   }
 }

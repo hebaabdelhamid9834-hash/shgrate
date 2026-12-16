@@ -19,6 +19,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/shop_repository.dart'
 import 'package:active_ecommerce_cms_demo_app/ui_elements/brand_square_card.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/product_card.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/shop_square_card.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class WhichFilter {
   String option_key;
@@ -53,7 +54,7 @@ class SearchWidget extends StatefulWidget {
   _SearchWidgetState createState() => _SearchWidgetState();
 }
 
-class _SearchWidgetState extends State<SearchWidget> {
+class _SearchWidgetState extends State<SearchWidget> with SafeSetStateMixin<SearchWidget>{
   final _amountValidator = RegExInputFormatter.withRegex(
     '^\$|^(0|([1-9][0-9]{0,}))(\\.[0-9]{0,})?\$',
   );
@@ -722,11 +723,7 @@ class _SearchWidgetState extends State<SearchWidget> {
       //mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        IconButton(
-          padding: EdgeInsets.zero,
-          icon: UsefulElements.backButton(context),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        UsefulElements.backButton(context),
         SizedBox(
           width: MediaQuery.of(context).size.width * .84,
           child: SizedBox(

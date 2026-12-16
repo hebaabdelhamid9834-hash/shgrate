@@ -17,6 +17,7 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/auth/login.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class UpdatePackage extends StatefulWidget {
   final bool goHome;
@@ -27,7 +28,7 @@ class UpdatePackage extends StatefulWidget {
   State<UpdatePackage> createState() => _UpdatePackageState();
 }
 
-class _UpdatePackageState extends State<UpdatePackage> {
+class _UpdatePackageState extends State<UpdatePackage> with SafeSetStateMixin<UpdatePackage>{
   List<Package> _packages = [];
   bool _isFetchAllData = false;
 
@@ -42,8 +43,8 @@ class _UpdatePackageState extends State<UpdatePackage> {
     var response = await CustomerPackageRepository().freePackagePayment(id);
     ToastComponent.showDialog(response.message);
 
-    if (response.result) {
-      Navigator.pop(context);
+    if (response.result && mounted) {
+      UsefulElements.safePop(context);
     }
 
     setState(() {});
@@ -83,7 +84,7 @@ class _UpdatePackageState extends State<UpdatePackage> {
   @override
   Widget build(BuildContext context) {
     return WillPopScope(
-      onWillPop: () {
+      onWillPop: () async {
         if (widget.goHome) {
           Navigator.push(
             context,
@@ -93,9 +94,10 @@ class _UpdatePackageState extends State<UpdatePackage> {
               },
             ),
           );
+          return false;
         }
 
-        return Future.delayed(Duration.zero);
+        return true;
       },
       child: Scaffold(
         appBar: AppBar(
@@ -114,7 +116,7 @@ class _UpdatePackageState extends State<UpdatePackage> {
                     Icons.arrow_back,
                     color: MyTheme.dark_font_grey,
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => UsefulElements.safePop(context),
                 ),
         ),
         body: RefreshIndicator(

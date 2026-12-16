@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/product_mini_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
@@ -69,7 +70,7 @@ class _TopSellingProductsState extends State<TopSellingProducts> {
           color: MyTheme.dark_font_grey,
           size: 20,
         ),
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: () => UsefulElements.safePop(context),
       ),
       title: Text(
         AppLocalizations.of(context).top_selling_products_ucf,

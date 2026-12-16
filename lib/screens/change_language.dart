@@ -1,9 +1,10 @@
 import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/providers/locale_provider.dart';
 import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -17,8 +18,23 @@ class ChangeLanguage extends StatefulWidget {
 class _ChangeLanguageState extends State<ChangeLanguage> {
   final ScrollController _mainScrollController = ScrollController();
 
-  // Apply language directly
-  void _applyLanguage({required String code, required String mobileCode, required bool rtl}) {
+  @override
+  void dispose() {
+    _mainScrollController.dispose();
+    super.dispose();
+  }
+
+  void _applyLanguage({
+    required String code,
+    required String mobileCode,
+    required bool rtl,
+  }) {
+    HapticFeedback.selectionClick();
+    if (app_mobile_language.$ == mobileCode) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+
     app_language.$ = code;
     app_language.save();
     app_mobile_language.$ = mobileCode;
@@ -32,40 +48,67 @@ class _ChangeLanguageState extends State<ChangeLanguage> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final String activeCode = app_mobile_language.$ ?? 'ar';
+
     return Directionality(
-      textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: MyTheme.mainColor,
         appBar: buildAppBar(context),
-        body: Stack(
-          children: [
-            CustomScrollView(
-              controller: _mainScrollController,
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                SliverList(
+        body: SafeArea(
+          top: false,
+          child: CustomScrollView(
+            controller: _mainScrollController,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    const SizedBox(height: 16),
-                    // Quick language toggles: Arabic and English
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        isRtl
+                            ? 'اختر لغة عرض التطبيق المفضلة'
+                            : 'Choose your preferred app display language',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: MyTheme.font_grey,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
                     _languageBox(
+                      badge: 'ع',
                       title: 'العربية',
-                      isActive: app_mobile_language.$ == 'ar',
-                      onTap: () => _applyLanguage(code: 'ar', mobileCode: 'ar', rtl: true),
+                      subtitle: 'Arabic',
+                      isActive: activeCode == 'ar',
+                      onTap: () => _applyLanguage(
+                        code: 'ar',
+                        mobileCode: 'ar',
+                        rtl: true,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     _languageBox(
+                      badge: 'EN',
                       title: 'English',
-                      isActive: app_mobile_language.$ == 'en',
-                      onTap: () => _applyLanguage(code: 'en', mobileCode: 'en', rtl: false),
+                      subtitle: 'الإنجليزية',
+                      isActive: activeCode == 'en',
+                      onTap: () => _applyLanguage(
+                        code: 'en',
+                        mobileCode: 'en',
+                        rtl: false,
+                      ),
                     ),
-                    const SizedBox(height: 16),
                   ]),
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -74,59 +117,121 @@ class _ChangeLanguageState extends State<ChangeLanguage> {
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
       backgroundColor: MyTheme.mainColor,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       scrolledUnderElevation: 0.0,
       centerTitle: false,
-      leading: Builder(
-        builder: (context) => IconButton(
-          padding: EdgeInsets.zero,
-          icon: UsefulElements.backButton(context),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      title: Text(
-        "${AppLocalizations.of(context).change_language_ucf} (${app_language.$}) - (${app_mobile_language.$})",
-        style: TextStyle(
-          fontSize: 16,
-          color: MyTheme.dark_font_grey,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
       elevation: 0.0,
       titleSpacing: 0,
+      leading: UsefulElements.backButton(context),
+      title: Text(
+        AppLocalizations.of(context).change_language_ucf,
+        style: TextStyle(
+          fontSize: 18,
+          color: MyTheme.dark_font_grey,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 
-  Widget _languageBox({required String title, required bool isActive, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 56,
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isActive ? MyTheme.accent_color : MyTheme.light_grey,
-            width: isActive ? 1.0 : .5,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (isActive)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(end: 8.0),
-                child: Icon(Icons.check_circle, color: Colors.green, size: 18),
-              ),
-            Text(
-              title,
-              style: TextStyle(
-                color: MyTheme.dark_grey,
-                fontWeight: FontWeight.w600,
+  Widget _languageBox({
+    required String badge,
+    required String title,
+    required String subtitle,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      button: true,
+      selected: isActive,
+      label: title,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 68),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: isActive
+                  ? MyTheme.accent_color.withValues(alpha: 0.04)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isActive ? MyTheme.accent_color : MyTheme.light_grey,
+                width: isActive ? 1.5 : 1.0,
               ),
             ),
-          ],
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? MyTheme.accent_color.withValues(alpha: 0.12)
+                        : MyTheme.mainColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badge,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: isActive
+                          ? MyTheme.accent_color
+                          : MyTheme.dark_font_grey,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight:
+                              isActive ? FontWeight.w700 : FontWeight.w600,
+                          color: MyTheme.dark_font_grey,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: MyTheme.font_grey,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                  isActive
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: isActive ? MyTheme.accent_color : MyTheme.medium_grey,
+                  size: 22,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

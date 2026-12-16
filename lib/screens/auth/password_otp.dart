@@ -1,10 +1,10 @@
-import 'package:active_ecommerce_cms_demo_app/app_config.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/input_decorations.dart';
+import 'dart:async';
+
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/loading.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/auth_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/auth/login.dart';
@@ -13,7 +13,6 @@ import 'package:flip_card/flip_card.dart';
 import 'package:flip_card/flip_card_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 
 class PasswordOtp extends StatefulWidget {
   const PasswordOtp({super.key, this.verify_by = "email", this.email_or_code});
@@ -24,389 +23,498 @@ class PasswordOtp extends StatefulWidget {
   _PasswordOtpState createState() => _PasswordOtpState();
 }
 
-class _PasswordOtpState extends State<PasswordOtp> {
-  //controllers
+class _PasswordOtpState extends State<PasswordOtp>
+    with SafeSetStateMixin<PasswordOtp> {
+  // controllers
   final TextEditingController _codeController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _passwordConfirmController = TextEditingController();
-  final bool _resetPasswordSuccess = false;
+  final TextEditingController _passwordConfirmController =
+      TextEditingController();
 
-  String headeText = "";
+  bool _resetPasswordSuccess = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  bool _isSubmitting = false;
+  bool _isResending = false;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
 
-  FlipCardController cardController = FlipCardController();
-
-  @override
-  void initState() {
-    Future.delayed(Duration.zero).then((value) {
-      headeText = AppLocalizations.of(context).enter_the_code_sent;
-      setState(() {});
-    });
-    //on Splash Screen hide statusbar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.bottom],
-    );
-    super.initState();
-  }
+  final FlipCardController cardController = FlipCardController();
 
   @override
   void dispose() {
-    //before going to other screen show statusbar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
-    );
+    _resendTimer?.cancel();
+    _codeController.dispose();
+    _passwordController.dispose();
+    _passwordConfirmController.dispose();
     super.dispose();
   }
 
-  onPressConfirm() async {
-    var code = _codeController.text.toString();
-    var password = _passwordController.text.toString();
-    var passwordConfirm = _passwordConfirmController.text.toString();
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() {
+      _resendSeconds = 60;
+    });
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() {
+          _resendSeconds = 0;
+        });
+      } else {
+        setState(() {
+          _resendSeconds--;
+        });
+      }
+    });
+  }
 
-    if (code == "") {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_the_code);
+  Future<void> onPressConfirm() async {
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+
+    final code = _codeController.text.trim();
+    final password = _passwordController.text;
+    final passwordConfirm = _passwordConfirmController.text;
+    final local = AppLocalizations.of(context);
+
+    if (code.isEmpty) {
+      ToastComponent.showDialog(local.enter_the_code);
       return;
-    } else if (password == "") {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_password);
+    } else if (password.isEmpty) {
+      ToastComponent.showDialog(local.enter_password);
       return;
-    } else if (passwordConfirm == "") {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).confirm_your_password,
-      );
+    } else if (passwordConfirm.isEmpty) {
+      ToastComponent.showDialog(local.confirm_your_password);
       return;
     } else if (password.length < 6) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(
-          context,
-        )!
-            .password_must_contain_at_least_6_characters,
-      );
+      ToastComponent.showDialog(local.password_must_contain_at_least_6_characters);
       return;
     } else if (password != passwordConfirm) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).passwords_do_not_match,
-      );
+      ToastComponent.showDialog(local.passwords_do_not_match);
       return;
     }
+
+    setState(() {
+      _isSubmitting = true;
+    });
     Loading.show(context);
-    var passwordConfirmResponse = await AuthRepository().getPasswordConfirmResponse(code, password);
-    Loading.close();
-    if (passwordConfirmResponse.result == false) {
-      ToastComponent.showDialog(passwordConfirmResponse.message!);
-    } else {
-      ToastComponent.showDialog(passwordConfirmResponse.message!);
 
-      headeText = AppLocalizations.of(context).password_changed_ucf;
-      cardController.toggleCard();
-      setState(() {});
+    try {
+      var passwordConfirmResponse = await AuthRepository()
+          .getPasswordConfirmResponse(code, password);
+      Loading.close();
+
+      if (!mounted) return;
+
+      if (passwordConfirmResponse.result == false) {
+        ToastComponent.showDialog(passwordConfirmResponse.message ?? '');
+      } else {
+        if (passwordConfirmResponse.message != null) {
+          ToastComponent.showDialog(passwordConfirmResponse.message!);
+        }
+        setState(() {
+          _resetPasswordSuccess = true;
+        });
+        cardController.toggleCard();
+      }
+    } catch (e) {
+      debugPrint('Password OTP confirm error: $e');
+      if (mounted) {
+        ToastComponent.showDialog(AppLocalizations.of(context).network_error);
+      }
+    } finally {
+      Loading.close();
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
-  onTapResend() async {
-    print("base url ${AppConfig.BASE_URL}");
-    var passwordResendCodeResponse = await AuthRepository().getPasswordResendCodeResponse(widget.email_or_code, widget.verify_by);
+  Future<void> onTapResend() async {
+    if (_isResending || _resendSeconds > 0) return;
 
-    if (passwordResendCodeResponse.result == false) {
-      ToastComponent.showDialog(passwordResendCodeResponse.message!);
-    } else {
-      ToastComponent.showDialog(passwordResendCodeResponse.message!);
+    setState(() {
+      _isResending = true;
+    });
+
+    try {
+      var passwordResendCodeResponse = await AuthRepository()
+          .getPasswordResendCodeResponse(
+        widget.email_or_code,
+        widget.verify_by,
+      );
+      if (!mounted) return;
+      if (passwordResendCodeResponse.message != null) {
+        ToastComponent.showDialog(passwordResendCodeResponse.message!);
+      }
+      if (passwordResendCodeResponse.result == true) {
+        _startResendCooldown();
+      }
+    } catch (e) {
+      debugPrint('Password OTP resend error: $e');
+      if (mounted) {
+        ToastComponent.showDialog(AppLocalizations.of(context).network_error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isResending = false;
+        });
+      }
     }
   }
 
-  gotoLoginScreen() {
+  void gotoLoginScreen() {
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (context) => Login()),
+      MaterialPageRoute(builder: (context) => const Login()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    String verify_by = widget.verify_by; //phone or email
-    final screen_height = MediaQuery.of(context).size.height;
-    final screen_width = MediaQuery.of(context).size.width;
-    return AuthScreen.buildScreen(
-      context,
-      headeText,
-      WillPopScope(
-        onWillPop: () {
+    final local = AppLocalizations.of(context);
+    final headerText = _resetPasswordSuccess
+        ? local.password_changed_ucf
+        : local.enter_the_code_sent;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
           gotoLoginScreen();
-          return Future.delayed(Duration.zero);
-        },
-        child: buildBody(context, screen_width, verify_by),
+        }
+      },
+      child: AuthScreen.buildScreen(
+        context,
+        headerText,
+        buildBody(context, widget.verify_by),
+        onClose: gotoLoginScreen,
       ),
     );
   }
 
-  Widget buildBody(
-    BuildContext context,
-    double screen_width,
-    String verify_by,
-  ) {
+  Widget buildBody(BuildContext context, String verifyBy) {
+    final local = AppLocalizations.of(context);
+    final canResend = !_isResending && _resendSeconds == 0;
+    final contact = (widget.email_or_code ?? '').trim();
+
     return FlipCard(
       flipOnTouch: false,
       controller: cardController,
-      //fill: Fill.fillBack, // Fill the back side of the card to make in the same size as the front.
       direction: FlipDirection.HORIZONTAL,
-      // default
-      front: Container(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16.0),
-              child: SizedBox(
-                width: screen_width * (3 / 4),
-                child: verify_by == "email"
-                    ? Text(
-                        AppLocalizations.of(
-                          context,
-                        )!
-                            .enter_the_verification_code_that_sent_to_your_email_recently,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: MyTheme.dark_grey,
-                          fontSize: 14,
-                        ),
-                      )
-                    : Text(
-                        AppLocalizations.of(
-                          context,
-                        )!
-                            .enter_the_verification_code_that_sent_to_your_phone_recently,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: MyTheme.dark_grey,
-                          fontSize: 14,
-                        ),
-                      ),
+      front: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Informational notice banner
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: MyTheme.accent_color.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: MyTheme.accent_color.withValues(alpha: 0.2),
               ),
             ),
-            SizedBox(
-              width: screen_width * (3 / 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4.0),
-                    child: Text(
-                      AppLocalizations.of(context).enter_the_code,
-                      style: TextStyle(
-                        color: MyTheme.accent_color,
-                        fontWeight: FontWeight.w600,
-                      ),
+            child: Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      verifyBy == "email"
+                          ? Icons.mark_email_read_outlined
+                          : Icons.sms_outlined,
+                      color: MyTheme.accent_color,
+                      size: 20,
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        SizedBox(
-                          height: 36,
-                          child: TextField(
-                            controller: _codeController,
-                            autofocus: false,
-                            decoration: InputDecorations.buildInputDecoration_1(
-                              hint_text: "A X B 4 J H",
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4.0),
-                    child: Text(
-                      AppLocalizations.of(context).password_ucf,
-                      style: TextStyle(
-                        color: MyTheme.accent_color,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        SizedBox(
-                          height: 36,
-                          child: TextField(
-                            controller: _passwordController,
-                            autofocus: false,
-                            obscureText: true,
-                            enableSuggestions: false,
-                            autocorrect: false,
-                            decoration: InputDecorations.buildInputDecoration_1(
-                              hint_text: "• • • • • • • •",
-                            ),
-                          ),
-                        ),
-                        Text(
-                          AppLocalizations.of(
-                            context,
-                          )!
-                              .password_must_contain_at_least_6_characters,
-                          style: TextStyle(
-                            color: MyTheme.textfield_grey,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4.0),
-                    child: Text(
-                      AppLocalizations.of(context).retype_password_ucf,
-                      style: TextStyle(
-                        color: MyTheme.accent_color,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: SizedBox(
-                      height: 36,
-                      child: TextField(
-                        controller: _passwordConfirmController,
-                        autofocus: false,
-                        obscureText: true,
-                        enableSuggestions: false,
-                        autocorrect: false,
-                        decoration: InputDecorations.buildInputDecoration_1(
-                          hint_text: "• • • • • • • •",
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        verifyBy == "email"
+                            ? local
+                                .enter_the_verification_code_that_sent_to_your_email_recently
+                            : local
+                                .enter_the_verification_code_that_sent_to_your_phone_recently,
+                        style: TextStyle(
+                          color: MyTheme.dark_font_grey,
+                          fontSize: 12.5,
+                          height: 1.45,
                         ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 40.0),
-                    child: Container(
-                      height: 45,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: MyTheme.textfield_grey,
-                          width: 1,
-                        ),
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(12.0),
-                        ),
+                  ],
+                ),
+                if (contact.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: MyTheme.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: MyTheme.accent_color.withValues(alpha: 0.25),
                       ),
-                      child: Btn.basic(
-                        minWidth: MediaQuery.of(context).size.width,
-                        color: MyTheme.accent_color,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(12.0),
-                          ),
+                    ),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        contact,
+                        style: const TextStyle(
+                          color: MyTheme.accent_color,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
                         ),
-                        child: Text(
-                          AppLocalizations.of(context).confirm_ucf,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () {
-                          onPressConfirm();
-                        },
                       ),
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 50),
-              child: InkWell(
-                onTap: () {
-                  onTapResend();
+          ),
+          const SizedBox(height: 18),
+
+          // Verification Code
+          AuthScreen.buildFieldLabel(local.enter_the_code),
+          TextField(
+            controller: _codeController,
+            textAlign: TextAlign.center,
+            textInputAction: TextInputAction.next,
+            style: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 4,
+            ),
+            decoration: AuthScreen.buildInputDecoration(
+              hintText: "A X B 4 J H",
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // New Password
+          AuthScreen.buildFieldLabel(local.password_ucf),
+          TextField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            enableSuggestions: false,
+            autocorrect: false,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.newPassword],
+            style: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            decoration: AuthScreen.buildInputDecoration(
+              hintText: "• • • • • • • •",
+              prefixIcon: Icons.lock_outline_rounded,
+              suffixIcon: IconButton(
+                splashRadius: 20,
+                onPressed: () {
+                  setState(() {
+                    _obscurePassword = !_obscurePassword;
+                  });
                 },
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: MyTheme.font_grey,
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 14,
+                color: MyTheme.font_grey,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
                 child: Text(
-                  AppLocalizations.of(context).resend_code_ucf,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    decoration: TextDecoration.underline,
-                    fontSize: 13,
+                  local.password_must_contain_at_least_6_characters,
+                  style: const TextStyle(
+                    color: MyTheme.font_grey,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Confirm New Password
+          AuthScreen.buildFieldLabel(local.retype_password_ucf),
+          TextField(
+            controller: _passwordConfirmController,
+            obscureText: _obscureConfirmPassword,
+            enableSuggestions: false,
+            autocorrect: false,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => onPressConfirm(),
+            style: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            decoration: AuthScreen.buildInputDecoration(
+              hintText: "• • • • • • • •",
+              prefixIcon: Icons.lock_outline_rounded,
+              suffixIcon: IconButton(
+                splashRadius: 20,
+                onPressed: () {
+                  setState(() {
+                    _obscureConfirmPassword = !_obscureConfirmPassword;
+                  });
+                },
+                icon: Icon(
+                  _obscureConfirmPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: MyTheme.font_grey,
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+
+          // Confirm CTA
+          AuthScreen.buildPrimaryButton(
+            label: local.confirm_ucf,
+            isLoading: _isSubmitting,
+            onPressed: onPressConfirm,
+          ),
+          const SizedBox(height: 14),
+
+          // Resend Code with 60s countdown
+          Center(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: canResend
+                    ? () {
+                        HapticFeedback.lightImpact();
+                        onTapResend();
+                      }
+                    : null,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_isResending)
+                        const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              MyTheme.accent_color,
+                            ),
+                          ),
+                        )
+                      else
+                        Icon(
+                          Icons.refresh_rounded,
+                          size: 17,
+                          color: canResend
+                              ? MyTheme.accent_color
+                              : MyTheme.font_grey,
+                        ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _resendSeconds > 0
+                            ? "${local.resend_code_ucf} (${_resendSeconds}s)"
+                            : local.resend_code_ucf,
+                        style: TextStyle(
+                          color: canResend
+                              ? MyTheme.accent_color
+                              : MyTheme.font_grey,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-      back: Container(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16.0),
-              child: SizedBox(
-                width: screen_width * (3 / 4),
-                child: Text(
-                  LangText(context).local.congratulations_ucf,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: MyTheme.accent_color,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+      back: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: MyTheme.accent_color.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_outline_rounded,
+              color: MyTheme.accent_color,
+              size: 38,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            LangText(context).local.congratulations_ucf,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: MyTheme.accent_color,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              LangText(context)
+                  .local
+                  .you_have_successfully_changed_your_password,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: MyTheme.dark_font_grey,
+                fontSize: 13.5,
+                height: 1.45,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16.0),
-              child: SizedBox(
-                width: screen_width * (3 / 4),
-                child: Text(
-                  LangText(
-                    context,
-                  ).local.you_have_successfully_changed_your_password,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: MyTheme.accent_color, fontSize: 13),
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(top: 20),
-              child: Image.asset(
-                'assets/changed_password.png',
-                width: DeviceInfo(context).width! / 2,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 40.0),
-              child: Container(
-                margin: EdgeInsets.symmetric(horizontal: 20),
-                height: 45,
-                child: Btn.basic(
-                  minWidth: MediaQuery.of(context).size.width,
-                  color: MyTheme.accent_color,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: const BorderRadius.all(Radius.circular(6.0)),
-                  ),
-                  child: Text(
-                    AppLocalizations.of(context).back_to_Login_ucf,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onPressed: () {
-                    gotoLoginScreen();
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 20),
+          Image.asset(
+            'assets/changed_password.png',
+            height: 140,
+            fit: BoxFit.contain,
+          ),
+          const SizedBox(height: 28),
+          AuthScreen.buildPrimaryButton(
+            label: local.back_to_Login_ucf,
+            onPressed: gotoLoginScreen,
+          ),
+        ],
       ),
     );
   }

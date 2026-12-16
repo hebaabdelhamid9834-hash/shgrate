@@ -14,6 +14,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/payment_repository.da
 import 'package:active_ecommerce_cms_demo_app/screens/orders/order_list.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/wallet.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class AmarpayScreen extends StatefulWidget {
   double? amount;
@@ -34,7 +35,7 @@ class AmarpayScreen extends StatefulWidget {
   State<AmarpayScreen> createState() => _AmarpayScreenState();
 }
 
-class _AmarpayScreenState extends State<AmarpayScreen> {
+class _AmarpayScreenState extends State<AmarpayScreen> with SafeSetStateMixin<AmarpayScreen>{
   //controller
   final WebViewController _webViewController = WebViewController();
 

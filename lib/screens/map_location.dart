@@ -1,212 +1,246 @@
-///
-/// AVANCED EXAMPLE:
-/// Screen with map and search box on top. When the user selects a place through autocompletion,
-/// the screen is moved to the selected location, a path that demonstrates the route is created, and a "start route"
-/// box slides in to the screen.
-///
 library;
 
-import 'dart:async';
-
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/other_config.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:google_maps_place_picker_mb/google_maps_place_picker.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class MapLocation extends StatefulWidget {
-  MapLocation({super.key, this.address});
-  var address;
+  const MapLocation({super.key, this.address});
+
+  final dynamic address;
 
   @override
   State<MapLocation> createState() => MapLocationState();
 }
 
-class MapLocationState extends State<MapLocation> with SingleTickerProviderStateMixin {
+class MapLocationState extends State<MapLocation>
+    with SingleTickerProviderStateMixin, SafeSetStateMixin<MapLocation> {
+  static const LatLng _kuwaitCityDefault = LatLng(29.3759, 47.9774);
+
   PickResult? selectedPlace;
-  static LatLng kInitialPosition = LatLng(
-    51.52034098371205,
-    -0.12637399200000668,
-  ); // London , arbitary value
-
-  GoogleMapController? _controller;
-
-  Future<void> _onMapCreated(GoogleMapController controller) async {
-    _controller = controller;
-    // String value = await DefaultAssetBundle.of(context)
-    //     .loadString('assets/map_style.json');
-    // _controller.setMapStyle(value);
-    setState(() {});
-  }
+  late LatLng _initialPosition;
+  bool _isSaving = false;
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
 
-    if (widget.address.location_available) {
-      setInitialLocation();
+    final bool hasLocation = widget.address?.location_available == true &&
+        widget.address?.lat != null &&
+        widget.address?.lang != null;
+
+    if (hasLocation) {
+      _initialPosition = LatLng(
+        (widget.address.lat as num).toDouble(),
+        (widget.address.lang as num).toDouble(),
+      );
     } else {
-      setDummyInitialLocation();
+      _initialPosition = _kuwaitCityDefault;
     }
   }
 
-  setInitialLocation() {
-    kInitialPosition = LatLng(widget.address.lat, widget.address.lang);
-    setState(() {});
-  }
+  Future<void> onTapPickHere(PickResult? place) async {
+    if (_isSaving) return;
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final double? lat = place?.geometry?.location.lat;
+    final double? lng = place?.geometry?.location.lng;
+    final dynamic addressId = widget.address?.id;
 
-  setDummyInitialLocation() {
-    kInitialPosition = LatLng(
-      51.52034098371205,
-      -0.12637399200000668,
-    ); // London , arbitary value
-    setState(() {});
-  }
-
-  onTapPickHere(selectedPlace) async {
-    var addressUpdateLocationResponse = await AddressRepository().getAddressUpdateLocationResponse(
-      widget.address.id,
-      selectedPlace.geometry.location.lat,
-      selectedPlace.geometry.location.lng,
-    );
-
-    if (addressUpdateLocationResponse.result == false) {
-      ToastComponent.showDialog(addressUpdateLocationResponse.message);
+    if (addressId == null || lat == null || lng == null) {
+      ToastComponent.showDialog(
+        isRtl
+            ? 'يرجى تحديد موقع صالح على الخريطة أولاً'
+            : 'Please pick a valid location on the map first',
+      );
       return;
     }
 
-    ToastComponent.showDialog(addressUpdateLocationResponse.message);
+    HapticFeedback.lightImpact();
+    setState(() {
+      _isSaving = true;
+    });
+
+    try {
+      final addressUpdateLocationResponse = await AddressRepository()
+          .getAddressUpdateLocationResponse(addressId, lat, lng);
+      if (!mounted) return;
+
+      ToastComponent.showDialog(addressUpdateLocationResponse.message ?? '');
+
+      if (addressUpdateLocationResponse.result == true) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ToastComponent.showDialog(
+        isRtl
+            ? 'تعذر حفظ الموقع حالياً، يرجى المحاولة مرة أخرى'
+            : 'Unable to save location right now, please try again',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PlacePicker(
-      hintText: AppLocalizations.of(context).your_delivery_location,
-      apiKey: OtherConfig.GOOGLE_MAP_API_KEY,
-      initialPosition: kInitialPosition,
-      useCurrentLocation: false,
-      //selectInitialPosition: true,
-      //onMapCreated: _onMapCreated, // this causes error , do not open this
-      //initialMapType: MapType.terrain,
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final double bottomSafe = MediaQuery.paddingOf(context).bottom;
 
-      //usePlaceDetailSearch: true,
-      onPlacePicked: (result) {
-        selectedPlace = result;
+    return Directionality(
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+      child: PlacePicker(
+        hintText: AppLocalizations.of(context).your_delivery_location,
+        apiKey: OtherConfig.GOOGLE_MAP_API_KEY,
+        initialPosition: _initialPosition,
+        useCurrentLocation: false,
+        onPlacePicked: (result) {
+          setState(() {
+            selectedPlace = result;
+          });
+        },
+        selectedPlaceWidgetBuilder: (
+          _,
+          pickedPlace,
+          state,
+          isSearchBarFocused,
+        ) {
+          if (isSearchBarFocused) {
+            return const SizedBox.shrink();
+          }
 
-        // print("onPlacePicked..."+result.toString());
-        // Navigator.of(context).pop();
-        setState(() {});
-      },
-      //forceSearchOnZoomChanged: true,
-      //automaticallyImplyAppBarLeading: false,
-      //autocompleteLanguage: "ko",
-      //region: 'au',
-      //selectInitialPosition: true,
-      selectedPlaceWidgetBuilder: (
-        _,
-        selectedPlace,
-        state,
-        isSearchBarFocused,
-      ) {
-        //print("state: $state, isSearchBarFocused: $isSearchBarFocused");
-        //print(selectedPlace.toString());
-        //print("-------------");
-        /*
-        if(!isSearchBarFocused && state != SearchingState.Searching){
-          ToastComponent.showDialog("هلا والله", context,
-              gravity: Toast.center, duration: Toast.lengthLong);
-        }*/
-        return isSearchBarFocused
-            ? Container()
-            : FloatingCard(
-                height: 50,
-                bottomPosition: 120.0,
-                // MediaQuery.of(context) will cause rebuild. See MediaQuery document for the information.
-                leftPosition: 0.0,
-                rightPosition: 0.0,
-                width: 500,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(8.0),
-                  bottomLeft: Radius.circular(8.0),
-                  topRight: Radius.circular(8.0),
-                  bottomRight: Radius.circular(8.0),
-                ),
-                child: state == SearchingState.Searching
-                    ? Center(
-                        child: Text(
-                          AppLocalizations.of(context).calculating,
-                          style: TextStyle(color: MyTheme.font_grey),
+          final String addressText =
+              (pickedPlace?.formattedAddress ?? '').trim().isNotEmpty
+                  ? pickedPlace!.formattedAddress!.trim()
+                  : AppLocalizations.of(context).your_delivery_location;
+
+          return FloatingCard(
+            bottomPosition: bottomSafe + 24.0,
+            leftPosition: 16.0,
+            rightPosition: 16.0,
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16.0),
+            elevation: 6,
+            child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: state == SearchingState.Searching
+                  ? SizedBox(
+                      height: 44,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: MyTheme.accent_color,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            AppLocalizations.of(context).calculating,
+                            style: const TextStyle(
+                              color: MyTheme.font_grey,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: MyTheme.accent_color.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.location_on_outlined,
+                            color: MyTheme.accent_color,
+                            size: 20,
+                          ),
                         ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: Container(
-                                child: Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 2.0,
-                                      right: 2.0,
-                                    ),
-                                    child: Text(
-                                      selectedPlace!.formattedAddress!,
-                                      maxLines: 2,
-                                      style: TextStyle(
-                                        color: MyTheme.medium_grey,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            addressText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: MyTheme.dark_font_grey,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Material(
+                          color: MyTheme.accent_color,
+                          borderRadius: BorderRadius.circular(12),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: _isSaving
+                                ? null
+                                : () => onTapPickHere(pickedPlace),
+                            child: Container(
+                              constraints: const BoxConstraints(
+                                minHeight: 44,
+                                minWidth: 96,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              alignment: Alignment.center,
+                              child: _isSaving
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      AppLocalizations.of(context).pick_here,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ),
                             ),
-                            Expanded(
-                              flex: 1,
-                              child: Btn.basic(
-                                color: MyTheme.accent_color,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(4.0),
-                                    bottomLeft: Radius.circular(4.0),
-                                    topRight: Radius.circular(4.0),
-                                    bottomRight: Radius.circular(4.0),
-                                  ),
-                                ),
-                                child: Text(
-                                  AppLocalizations.of(context).pick_here,
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                                onPressed: () {
-                                  // IMPORTANT: You MUST manage selectedPlace data yourself as using this build will not invoke onPlacePicker as
-                                  //            this will override default 'Select here' Button.
-                                  /*print("do something with [selectedPlace] data");
-                                  print(selectedPlace.formattedAddress);
-                                  print(selectedPlace.geometry.location.lat);
-                                  print(selectedPlace.geometry.location.lng);*/
-
-                                  onTapPickHere(selectedPlace);
-                                },
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-              );
-      },
-      pinBuilder: (context, state) {
-        if (state == PinState.Idle) {
-          return Image.asset('assets/delivery_map_icon.png', height: 60);
-        } else {
-          return Image.asset('assets/delivery_map_icon.png', height: 80);
-        }
-      },
+                      ],
+                    ),
+            ),
+          );
+        },
+        pinBuilder: (context, state) {
+          if (state == PinState.Idle) {
+            return Image.asset('assets/delivery_map_icon.png', height: 56);
+          } else {
+            return Image.asset('assets/delivery_map_icon.png', height: 72);
+          }
+        },
+      ),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/payment_repository.da
 import 'package:active_ecommerce_cms_demo_app/screens/orders/order_list.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/wallet.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class GpoScreen extends StatefulWidget {
   double? amount;
@@ -35,7 +36,7 @@ class GpoScreen extends StatefulWidget {
   _GpoScreenState createState() => _GpoScreenState();
 }
 
-class _GpoScreenState extends State<GpoScreen> {
+class _GpoScreenState extends State<GpoScreen> with SafeSetStateMixin<GpoScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

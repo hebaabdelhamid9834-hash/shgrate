@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/whatsapp_floating_button.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/addons_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/auth_helper.dart';
@@ -19,7 +20,7 @@ class Index extends StatefulWidget {
   State<Index> createState() => _IndexState();
 }
 
-class _IndexState extends State<Index> {
+class _IndexState extends State<Index> with SafeSetStateMixin<Index> {
   Future<String?> getSharedValueHelperData() async {
     try {
       await access_token.load();
@@ -32,7 +33,9 @@ class _IndexState extends State<Index> {
     try { await app_language_rtl.load(); } catch (_) {}
     try { await system_currency.load(); } catch (_) {}
     try {
-      Provider.of<CurrencyPresenter>(context, listen: false).fetchListData();
+      if (mounted) {
+        Provider.of<CurrencyPresenter>(context, listen: false).fetchListData();
+      }
     } catch (_) {}
 
     // print("new splash screen ${app_mobile_language.$}");
@@ -46,6 +49,7 @@ class _IndexState extends State<Index> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       getSharedValueHelperData().then((value) {
         Future.delayed(Duration(seconds: 2)).then((value) {
+          if (!mounted) return;
           SystemConfig.isShownSplashScreed = true;
           WhatsAppFloatingButton.splashFinishedNotifier.value = true;
           try {

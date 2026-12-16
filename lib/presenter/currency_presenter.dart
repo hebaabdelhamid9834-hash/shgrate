@@ -6,32 +6,57 @@ import 'package:flutter/material.dart';
 
 class CurrencyPresenter extends ChangeNotifier {
   List<CurrencyInfo> currencyList = [];
+  bool isLoading = false;
+  String? errorMessage;
 
-  fetchListData() async {
-    currencyList.clear();
-    var res = await CurrencyRepository().getListResponse();
-    print("res.data ${system_currency.$}");
-    // print(res.data.toString());
-    currencyList.addAll(res.data!);
-
-    for (var element in currencyList) {
-      if (element.isDefault!) {
-        SystemConfig.defaultCurrency = element;
-        SystemConfig.systemCurrency = element;
-        system_currency.$ = element.id;
-        system_currency.save();
-      }
-      if (system_currency.$ == 0 && element.isDefault!) {
-        SystemConfig.systemCurrency = element;
-        system_currency.$ = element.id;
-        system_currency.save();
-      }
-      if (system_currency.$ != null && element.id == system_currency.$) {
-        SystemConfig.systemCurrency = element;
-        system_currency.$ = element.id;
-        system_currency.save();
-      }
-    }
+  Future<void> fetchListData() async {
+    isLoading = true;
+    errorMessage = null;
     notifyListeners();
+
+    try {
+      final int? savedCurrencyId = system_currency.$;
+      final res = await CurrencyRepository().getListResponse();
+      final List<CurrencyInfo> fetched = res.data ?? [];
+
+      currencyList
+        ..clear()
+        ..addAll(fetched);
+
+      CurrencyInfo? defaultCurrency;
+      CurrencyInfo? matchedSaved;
+
+      for (final element in currencyList) {
+        if (element.isDefault == true) {
+          defaultCurrency = element;
+        }
+        if (savedCurrencyId != null &&
+            savedCurrencyId != 0 &&
+            element.id == savedCurrencyId) {
+          matchedSaved = element;
+        }
+      }
+
+      if (defaultCurrency != null) {
+        SystemConfig.defaultCurrency = defaultCurrency;
+      }
+
+      final CurrencyInfo? active = matchedSaved ??
+          defaultCurrency ??
+          (currencyList.isNotEmpty ? currencyList.first : null);
+
+      if (active != null) {
+        SystemConfig.systemCurrency = active;
+        if (system_currency.$ != active.id) {
+          system_currency.$ = active.id;
+          await system_currency.save();
+        }
+      }
+    } catch (e) {
+      errorMessage = e.toString();
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
   }
 }

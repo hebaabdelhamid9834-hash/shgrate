@@ -1,277 +1,33 @@
-// import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
-// import 'package:active_ecommerce_cms_demo_app/data_model/cart_response.dart';
-// import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
-// import 'package:active_ecommerce_cms_demo_app/presenter/cart_counter.dart';
-// import 'package:active_ecommerce_cms_demo_app/repositories/cart_repository.dart';
-// import 'package:flutter/material.dart';
-// import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
-// import 'package:fluttertoast/fluttertoast.dart';
-// import 'package:provider/provider.dart';
-
-// import '../custom/aiz_route.dart';
-// import '../helpers/shared_value_helper.dart';
-// import '../screens/checkout/select_address.dart';
-// import '../screens/guest_checkout_pages/guest_checkout_address.dart';
-
-// class CartProvider extends ChangeNotifier {
-//   GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-//   ScrollController _mainScrollController = ScrollController();
-//   List _shopList = [];
-//   CartResponse? _shopResponse;
-//   bool _isInitial = true;
-//   double _cartTotal = 0.00;
-//   String _cartTotalString = ". . .";
-
-//   GlobalKey<ScaffoldState> get scaffoldKey => _scaffoldKey;
-//   ScrollController get mainScrollController => _mainScrollController;
-//   List get shopList => _shopList;
-//   CartResponse? get shopResponse => _shopResponse;
-//   bool get isInitial => _isInitial;
-//   double get cartTotal => _cartTotal;
-//   String get cartTotalString => _cartTotalString;
-
-//   void initState(BuildContext context) {
-//     fetchData(context);
-//   }
-
-//   void dispose() {
-//     _mainScrollController.dispose();
-//   }
-
-//   Future<void> fetchData(BuildContext context) async {
-//     getCartCount(context);
-//     CartResponse cartResponseList =
-//         await CartRepository().getCartResponseList(user_id.$);
-
-//     if (cartResponseList.data != null && cartResponseList.data!.length > 0) {
-//       _shopList = cartResponseList.data!;
-//       _shopResponse = cartResponseList;
-
-//       // Recalculate totals with the updated response
-//       getSetCartTotal();
-//     }
-//     _isInitial = false;
-
-//     notifyListeners();
-//   }
-
-//   void getCartCount(BuildContext context) {
-//     Provider.of<CartCounter>(context, listen: false).getCount();
-//   }
-
-//   void getSetCartTotal() {
-//     double total = 0.0;
-
-//     // Iterate through the _shopList to calculate the total
-//     for (var shop in _shopList) {
-//       if (shop.cartItems != null) {
-//         for (var item in shop.cartItems) {
-//           // Ensure price and quantity are numeric
-//           double price = double.tryParse(item.price.toString()) ?? 0.0;
-//           int quantity = int.tryParse(item.quantity.toString()) ?? 0;
-
-//           total += price * quantity;
-//         }
-//       }
-//     }
-
-//     _cartTotal = total;
-
-//     // Format the total as a string using the system's currency
-//     _cartTotalString = "${SystemConfig.systemCurrency!.symbol}$total";
-
-//     notifyListeners();
-//   }
-
-//   void onQuantityIncrease(
-//       BuildContext context, int sellerIndex, int itemIndex) {
-//     if (_shopList[sellerIndex].cartItems[itemIndex].quantity <
-//         _shopList[sellerIndex].cartItems[itemIndex].upperLimit) {
-//       _shopList[sellerIndex].cartItems[itemIndex].quantity++;
-//       notifyListeners();
-//       process(context, mode: "update");
-//     } else {
-//       ToastComponent.showDialog(
-//           "${AppLocalizations.of(context).cannot_order_more_than} ${_shopList[sellerIndex].cartItems[itemIndex].upperLimit} ${AppLocalizations.of(context).items_of_this_all_lower}",
-//           gravity: ToastGravity.CENTER,
-//           duration: Toast.LENGTH_LONG);
-//     }
-//   }
-
-//   void onQuantityDecrease(
-//       BuildContext context, int sellerIndex, int itemIndex) {
-//     if (_shopList[sellerIndex].cartItems[itemIndex].quantity >
-//         _shopList[sellerIndex].cartItems[itemIndex].lowerLimit) {
-//       _shopList[sellerIndex].cartItems[itemIndex].quantity--;
-//       notifyListeners();
-//       process(context, mode: "update");
-//     } else {
-//       ToastComponent.showDialog(
-//         "${AppLocalizations.of(context).cannot_order_more_than} ${_shopList[sellerIndex].cartItems[itemIndex].lowerLimit} ${AppLocalizations.of(context).items_of_this_all_lower}",
-//       );
-//     }
-//   }
-
-//   Future<void> onPressDelete(BuildContext context, String cartId) async {
-//     final confirmed = await _confirmDelete(context);
-//     if (!confirmed) return;
-
-//     try {
-//       final response =
-//           await CartRepository().getCartDeleteResponse(int.parse(cartId));
-
-//       if (response.result == true) {
-//         // Remove the item from _shopList
-//         for (var shop in _shopList) {
-//           if (shop.cartItems != null) {
-//             shop.cartItems.removeWhere((item) => item.id.toString() == cartId);
-//           }
-//         }
-
-//         // Recalculate totals after removing the item
-//         getSetCartTotal();
-
-//         // Notify listeners to update the UI
-//         notifyListeners();
-
-//         ScaffoldMessenger.of(context).showSnackBar(
-//           SnackBar(content: Text("Item removed successfully")),
-//         );
-//       } else {
-//         ScaffoldMessenger.of(context).showSnackBar(
-//           SnackBar(content: Text("Failed to remove item: ${response.message}")),
-//         );
-//       }
-//     } catch (e) {
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         SnackBar(content: Text("Error: ${e.toString()}")),
-//       );
-//     }
-//   }
-
-//   Future<bool> _confirmDelete(BuildContext context) async {
-//     return await showDialog(
-//           context: context,
-//           builder: (context) => AlertDialog(
-//             title: Text("Confirm Delete"),
-//             content: Text("Are you sure you want to delete this item?"),
-//             actions: [
-//               TextButton(
-//                 onPressed: () => Navigator.of(context).pop(false),
-//                 child: Text("Cancel"),
-//               ),
-//               TextButton(
-//                 onPressed: () => Navigator.of(context).pop(true),
-//                 child: Text("Delete"),
-//               ),
-//             ],
-//           ),
-//         ) ??
-//         false;
-//   }
-
-//   void onPressUpdate(BuildContext context) {
-//     process(context, mode: "update");
-//   }
-
-//   void onPressProceedToShipping(BuildContext context) {
-//     process(context, mode: "proceed_to_shipping");
-//   }
-
-//   void process(BuildContext context, {required String mode}) async {
-//     var cartIds = [];
-//     var cartQuantities = [];
-//     if (_shopList.length > 0) {
-//       _shopList.forEach((shop) {
-//         if (shop.cartItems.length > 0) {
-//           shop.cartItems.forEach((cartItem) {
-//             cartIds.add(cartItem.id);
-//             cartQuantities.add(cartItem.quantity);
-//           });
-//         }
-//       });
-//     }
-
-//     if (cartIds.length == 0) {
-//       ToastComponent.showDialog(
-//         AppLocalizations.of(context).cart_is_empty,
-//       );
-//       return;
-//     }
-
-//     var cartIdsString = cartIds.join(',').toString();
-//     var cartQuantitiesString = cartQuantities.join(',').toString();
-
-//     var cartProcessResponse = await CartRepository()
-//         .getCartProcessResponse(cartIdsString, cartQuantitiesString);
-
-//     if (cartProcessResponse.result == false) {
-//       ToastComponent.showDialog(
-//         cartProcessResponse.message,
-//       );
-//     } else {
-//       if (mode == "update") {
-//         fetchData(context);
-//       } else if (mode == "proceed_to_shipping") {
-//         if (guest_checkout_status.$ && !is_logged_in.$) {
-//           // Handle guest checkout logic
-//           // For example, navigate to guest checkout page
-//           Navigator.push(context, MaterialPageRoute(builder: (context) {
-//             return GuestCheckoutAddress();
-//           }));
-//         } else {
-//           // Navigate to select address page
-//           // Example:
-//           AIZRoute.push(context, SelectAddress()).then((value) {
-//             onPopped(context, value);
-//           });
-//         }
-//       }
-//     }
-//   }
-
-//   Future<void> reset() async {
-//     _shopList.clear();
-//     _isInitial = true;
-//     _cartTotal = 0.00;
-//     _cartTotalString = ". . .";
-//     notifyListeners();
-//   }
-
-//   Future<void> onRefresh(BuildContext context) async {
-//     reset();
-//     fetchData(context);
-//   }
-
-//   void onPopped(BuildContext context, dynamic value) {
-//     reset();
-//     fetchData(context);
-//   }
-// }
-
+import 'package:active_ecommerce_cms_demo_app/custom/aiz_route.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/cart_response.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/cart_counter.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/cart_repository.dart';
-import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'package:provider/provider.dart';
-
-import 'package:active_ecommerce_cms_demo_app/custom/aiz_route.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
-import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
-import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
+import 'package:active_ecommerce_cms_demo_app/repositories/product_repository.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/auction/auction_products_details.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/checkout/select_address.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/guest_checkout_pages/guest_checkout_address.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/product/digital_product_details.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/product/product_details.dart';
+import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:provider/provider.dart';
 
 class CartProvider extends ChangeNotifier {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScrollController _mainScrollController = ScrollController();
+  final Map<int, String> _productSlugCache = {};
   List _shopList = [];
   CartResponse? _shopResponse;
   bool _isInitial = true;
+  bool _isProcessing = false;
+  bool _hasError = false;
+  String? _errorMessage;
+  int? _openingProductId;
   double _cartTotal = 0.00;
   String _cartTotalString = ". . .";
 
@@ -280,6 +36,11 @@ class CartProvider extends ChangeNotifier {
   List get shopList => _shopList;
   CartResponse? get shopResponse => _shopResponse;
   bool get isInitial => _isInitial;
+  bool get isProcessing => _isProcessing;
+  bool get hasError => _hasError;
+  String? get errorMessage => _errorMessage;
+  bool isOpeningProduct(int? productId) =>
+      productId != null && _openingProductId == productId;
   double get cartTotal => _cartTotal;
   String get cartTotalString => _cartTotalString;
 
@@ -289,32 +50,63 @@ class CartProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    super.dispose();
     _mainScrollController.dispose();
+    super.dispose();
   }
 
-  //for checking cart item availabe or it is digital product.
+  // for checking cart item available or it is digital product.
   bool get isAnyItemOutOfStock {
     if (shopList.isEmpty) {
       return false;
     }
-    return shopList.any((seller) => seller.cartItems.any((item) => (item.digital ?? 0) == 0 && item.stock == 0));
+    return shopList.any(
+      (seller) => seller.cartItems.any(
+        (item) => (item.digital ?? 0) == 0 && (item.stock ?? 0) == 0,
+      ),
+    );
   }
 
-  void fetchData(BuildContext context) async {
-    getCartCount(context);
-    CartResponse cartResponseList = await CartRepository().getCartResponseList(
-      user_id.$,
-    );
-
-    if (cartResponseList.data != null && cartResponseList.data!.isNotEmpty) {
-      _shopList = cartResponseList.data!;
-      _shopResponse = cartResponseList;
-      getSetCartTotal();
+  String _formatAmount(String? raw) {
+    final String value = raw ?? "0.00";
+    final currency = SystemConfig.systemCurrency;
+    if (currency != null && currency.code != null && currency.symbol != null) {
+      return value.replaceAll(currency.code!, currency.symbol!);
     }
-    _isInitial = false;
+    return value;
+  }
 
-    notifyListeners();
+  Future<void> fetchData(BuildContext context) async {
+    getCartCount(context);
+    _hasError = false;
+    _errorMessage = null;
+    try {
+      CartResponse cartResponseList =
+          await CartRepository().getCartResponseList(user_id.$);
+
+      if (cartResponseList.data != null && cartResponseList.data!.isNotEmpty) {
+        _shopList = cartResponseList.data!;
+        _shopResponse = cartResponseList;
+        getSetCartTotal();
+      } else {
+        _shopList = [];
+        _shopResponse = cartResponseList;
+        _cartTotal = 0.0;
+        final String? rawTotal = cartResponseList.grandTotal;
+        _cartTotalString = (rawTotal != null && rawTotal.trim().isNotEmpty)
+            ? _formatAmount(rawTotal)
+            : "${SystemConfig.systemCurrency?.symbol ?? ''}0.00";
+      }
+    } catch (e) {
+      debugPrint("CartProvider.fetchData error: $e");
+      _hasError = true;
+      _errorMessage = e.toString();
+      _shopList = [];
+      _cartTotal = 0.0;
+      _cartTotalString = "${SystemConfig.systemCurrency?.symbol ?? ''}0.00";
+    } finally {
+      _isInitial = false;
+      notifyListeners();
+    }
   }
 
   void getCartCount(BuildContext context) {
@@ -322,11 +114,7 @@ class CartProvider extends ChangeNotifier {
   }
 
   void getSetCartTotal() {
-    _cartTotalString = _shopResponse!.grandTotal!.replaceAll(
-      SystemConfig.systemCurrency!.code!,
-      SystemConfig.systemCurrency!.symbol!,
-    );
-
+    _cartTotalString = _formatAmount(_shopResponse?.grandTotal);
     notifyListeners();
   }
 
@@ -335,13 +123,26 @@ class CartProvider extends ChangeNotifier {
     int sellerIndex,
     int itemIndex,
   ) {
-    if (_shopList[sellerIndex].cartItems[itemIndex].quantity < _shopList[sellerIndex].cartItems[itemIndex].upperLimit) {
-      _shopList[sellerIndex].cartItems[itemIndex].quantity++;
+    if (_isProcessing) return;
+    final item = _shopList[sellerIndex].cartItems[itemIndex];
+    final int currentQty = item.quantity ?? 1;
+    final int upper = item.upperLimit ?? 999;
+
+    if (currentQty < upper) {
+      final int previousQty = currentQty;
+      item.quantity = currentQty + 1;
       notifyListeners();
-      process(context, mode: "update");
+      process(
+        context,
+        mode: "update",
+        onFailure: () {
+          item.quantity = previousQty;
+          notifyListeners();
+        },
+      );
     } else {
       ToastComponent.showDialog(
-        "${AppLocalizations.of(context).cannot_order_more_than} ${_shopList[sellerIndex].cartItems[itemIndex].upperLimit} ${AppLocalizations.of(context).items_of_this_all_lower}",
+        "${AppLocalizations.of(context).cannot_order_more_than} $upper ${AppLocalizations.of(context).items_of_this_all_lower}",
         gravity: ToastGravity.CENTER,
         duration: Toast.LENGTH_LONG,
       );
@@ -353,13 +154,28 @@ class CartProvider extends ChangeNotifier {
     int sellerIndex,
     int itemIndex,
   ) {
-    if (_shopList[sellerIndex].cartItems[itemIndex].quantity > _shopList[sellerIndex].cartItems[itemIndex].lowerLimit) {
-      _shopList[sellerIndex].cartItems[itemIndex].quantity--;
+    if (_isProcessing) return;
+    final item = _shopList[sellerIndex].cartItems[itemIndex];
+    final int currentQty = item.quantity ?? 1;
+    final int lower = item.lowerLimit ?? 1;
+
+    if (currentQty > lower) {
+      final int previousQty = currentQty;
+      item.quantity = currentQty - 1;
       notifyListeners();
-      process(context, mode: "update");
+      process(
+        context,
+        mode: "update",
+        onFailure: () {
+          item.quantity = previousQty;
+          notifyListeners();
+        },
+      );
     } else {
       ToastComponent.showDialog(
-        "${AppLocalizations.of(context).cannot_order_more_than} ${_shopList[sellerIndex].cartItems[itemIndex].lowerLimit} ${AppLocalizations.of(context).items_of_this_all_lower}",
+        app_language_rtl.$ == true
+            ? "الحد الأدنى للطلب هو $lower"
+            : "Minimum order quantity is $lower",
       );
     }
   }
@@ -367,63 +183,129 @@ class CartProvider extends ChangeNotifier {
   void onPressDelete(BuildContext context, String cartId) {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: Colors.white,
-        contentPadding: EdgeInsets.only(
-          top: 30.0,
-          left: 2.0,
-          right: 2.0,
-          bottom: 20.0,
-        ),
-        content: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: 8.0,
-            horizontal: 16.0,
+      builder: (_) => Directionality(
+        textDirection:
+            app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
+        child: AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
           ),
-          child: Text(
-            AppLocalizations.of(context).are_you_sure_to_remove_this_item,
-            maxLines: 3,
-            style: TextStyle(color: MyTheme.font_grey, fontSize: 14),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          contentPadding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xffE62E04).withOpacity(0.1),
+                ),
+                child: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Color(0xffE62E04),
+                  size: 26,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                AppLocalizations.of(context).are_you_sure_to_remove_this_item,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                style: TextStyle(
+                  color: MyTheme.dark_font_grey,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.45,
+                ),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          Btn.basic(
-            child: Text(
-              AppLocalizations.of(context).cancel_ucf,
-              style: TextStyle(color: MyTheme.medium_grey),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: Material(
+                    color: MyTheme.mainColor,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        Navigator.of(context, rootNavigator: true).pop();
+                      },
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(
+                            AppLocalizations.of(context).cancel_ucf,
+                            style: TextStyle(
+                              color: MyTheme.font_grey,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Material(
+                    color: const Color(0xffE62E04),
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        Navigator.of(context, rootNavigator: true).pop();
+                        confirmDelete(context, cartId);
+                      },
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(
+                            AppLocalizations.of(context).confirm_ucf,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            onPressed: () {
-              Navigator.of(context, rootNavigator: true).pop();
-            },
-          ),
-          Btn.basic(
-            color: MyTheme.soft_accent_color,
-            child: Text(
-              AppLocalizations.of(context).confirm_ucf,
-              style: TextStyle(color: MyTheme.dark_grey),
-            ),
-            onPressed: () {
-              Navigator.of(context, rootNavigator: true).pop();
-              confirmDelete(context, cartId);
-            },
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  void confirmDelete(BuildContext context, String cartId) async {
-    var cartDeleteResponse = await CartRepository().getCartDeleteResponse(
-      int.parse(cartId),
-    );
+  Future<void> confirmDelete(BuildContext context, String cartId) async {
+    try {
+      var cartDeleteResponse = await CartRepository().getCartDeleteResponse(
+        int.parse(cartId),
+      );
+      if (!context.mounted) return;
 
-    if (cartDeleteResponse.result == true) {
       ToastComponent.showDialog(cartDeleteResponse.message);
-
-      reset();
-      fetchData(context);
-    } else {
-      ToastComponent.showDialog(cartDeleteResponse.message);
+      if (cartDeleteResponse.result == true) {
+        reset();
+        await fetchData(context);
+      }
+    } catch (_) {
+      ToastComponent.showDialog(
+        app_language_rtl.$ == true
+            ? "تعذر حذف المنتج، حاول مرة أخرى"
+            : "Could not remove item, please try again",
+      );
     }
   }
 
@@ -432,19 +314,26 @@ class CartProvider extends ChangeNotifier {
   }
 
   void onPressProceedToShipping(BuildContext context) {
+    if (_isProcessing) return;
     process(context, mode: "proceed_to_shipping");
   }
 
-  void process(BuildContext context, {required String mode}) async {
+  Future<void> process(
+    BuildContext context, {
+    required String mode,
+    VoidCallback? onFailure,
+  }) async {
+    if (_isProcessing) return;
+
     var cartIds = [];
     var cartQuantities = [];
     if (_shopList.isNotEmpty) {
       for (var shop in _shopList) {
-        if (shop.cartItems.length > 0) {
-          shop.cartItems.forEach((cartItem) {
+        if (shop.cartItems != null && shop.cartItems.length > 0) {
+          for (var cartItem in shop.cartItems) {
             cartIds.add(cartItem.id);
             cartQuantities.add(cartItem.quantity);
-          });
+          }
         }
       }
     }
@@ -454,45 +343,67 @@ class CartProvider extends ChangeNotifier {
       return;
     }
 
-    var cartIdsString = cartIds.join(',').toString();
-    var cartQuantitiesString = cartQuantities.join(',').toString();
+    _isProcessing = true;
+    notifyListeners();
 
-    var cartProcessResponse = await CartRepository().getCartProcessResponse(
-      cartIdsString,
-      cartQuantitiesString,
-    );
+    try {
+      var cartIdsString = cartIds.join(',').toString();
+      var cartQuantitiesString = cartQuantities.join(',').toString();
 
-    if (cartProcessResponse.result == false) {
-      ToastComponent.showDialog(cartProcessResponse.message);
-    } else {
-      if (mode == "update") {
-        fetchData(context);
-      } else if (mode == "proceed_to_shipping") {
-        if (guest_checkout_status.$ && !is_logged_in.$) {
-          // Handle guest checkout logic
-          // For example, navigate to guest checkout page
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) {
-                return GuestCheckoutAddress();
-              },
-            ),
-          );
-        } else {
-          // Navigate to select address page
-          // Example:
-          AIZRoute.push(context, SelectAddress()).then((value) {
-            onPopped(context, value);
-          });
+      var cartProcessResponse = await CartRepository().getCartProcessResponse(
+        cartIdsString,
+        cartQuantitiesString,
+      );
+
+      if (!context.mounted) return;
+
+      if (cartProcessResponse.result == false) {
+        onFailure?.call();
+        ToastComponent.showDialog(cartProcessResponse.message);
+      } else {
+        if (mode == "update") {
+          await fetchData(context);
+        } else if (mode == "proceed_to_shipping") {
+          if (guest_checkout_status.$ && !is_logged_in.$) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) {
+                  return GuestCheckoutAddress();
+                },
+              ),
+            ).then((value) {
+              if (context.mounted) {
+                onPopped(context, value);
+              }
+            });
+          } else {
+            AIZRoute.push(context, SelectAddress()).then((value) {
+              if (context.mounted) {
+                onPopped(context, value);
+              }
+            });
+          }
         }
       }
+    } catch (_) {
+      onFailure?.call();
+      ToastComponent.showDialog(
+        app_language_rtl.$ == true
+            ? "حدث خطأ أثناء تحديث السلة"
+            : "Failed to update cart",
+      );
+    } finally {
+      _isProcessing = false;
+      notifyListeners();
     }
   }
 
   void reset() {
     _shopList.clear();
     _isInitial = true;
+    _hasError = false;
+    _errorMessage = null;
     _cartTotal = 0.00;
     _cartTotalString = ". . .";
     notifyListeners();
@@ -500,7 +411,75 @@ class CartProvider extends ChangeNotifier {
 
   Future<void> onRefresh(BuildContext context) async {
     reset();
-    fetchData(context);
+    await fetchData(context);
+  }
+
+  String? _extractSlugFromLink(String? link) {
+    final trimmed = (link ?? '').trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return null;
+    final segments = uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
+    if (segments.isEmpty) return null;
+    return segments.last;
+  }
+
+  Future<void> openProductDetails(
+    BuildContext context,
+    dynamic cartItem,
+  ) async {
+    final int? productId = cartItem.productId;
+    if (productId == null || _openingProductId != null) return;
+
+    String? slug = _productSlugCache[productId];
+    if (slug == null || slug.isEmpty) {
+      _openingProductId = productId;
+      notifyListeners();
+
+      try {
+        final response =
+            await ProductRepository().getDigitalProductDetails(id: productId);
+        if (response.detailed_products?.isNotEmpty == true) {
+          slug = _extractSlugFromLink(response.detailed_products!.first.link);
+          if (slug != null && slug.isNotEmpty) {
+            _productSlugCache[productId] = slug;
+          }
+        }
+      } catch (e) {
+        debugPrint("CartProvider.openProductDetails error: $e");
+      } finally {
+        _openingProductId = null;
+        notifyListeners();
+      }
+    }
+
+    if (!context.mounted) return;
+    if (slug == null || slug.isEmpty) {
+      ToastComponent.showDialog(
+        app_language_rtl.$ == true
+            ? "تعذر فتح تفاصيل المنتج، حاول مرة أخرى"
+            : "Could not open product details, please try again",
+      );
+      return;
+    }
+
+    final Widget destination;
+    if ((cartItem.auctionProduct ?? 0) == 1) {
+      destination = AuctionProductsDetails(slug: slug);
+    } else if ((cartItem.digital ?? 0) == 1) {
+      destination = DigitalProductDetails(slug: slug);
+    } else {
+      destination = ProductDetails(slug: slug);
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => destination),
+    ).then((_) {
+      if (context.mounted) {
+        fetchData(context);
+      }
+    });
   }
 
   void onPopped(BuildContext context, dynamic value) {

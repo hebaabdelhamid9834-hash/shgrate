@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/classified_product_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/classified_ads/classified_product_add.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/classified_ads/classified_product_edit.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class MyClassifiedAds extends StatefulWidget {
   final bool fromBottomBar;
@@ -26,7 +27,7 @@ class MyClassifiedAds extends StatefulWidget {
   _MyClassifiedAdsState createState() => _MyClassifiedAdsState();
 }
 
-class _MyClassifiedAdsState extends State<MyClassifiedAds> {
+class _MyClassifiedAdsState extends State<MyClassifiedAds> with SafeSetStateMixin<MyClassifiedAds>{
   bool _isProductInit = false;
   bool _showMoreProductLoadingContainer = false;
 
@@ -181,6 +182,12 @@ class _MyClassifiedAdsState extends State<MyClassifiedAds> {
     scrollControllerPosition();
     fetchAll();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override

@@ -20,6 +20,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class GuestCheckoutAddress extends StatefulWidget {
   GuestCheckoutAddress({super.key, this.from_shipping_info = false});
@@ -29,7 +30,7 @@ class GuestCheckoutAddress extends StatefulWidget {
   _GuestCheckoutAddressState createState() => _GuestCheckoutAddressState();
 }
 
-class _GuestCheckoutAddressState extends State<GuestCheckoutAddress> {
+class _GuestCheckoutAddressState extends State<GuestCheckoutAddress> with SafeSetStateMixin<GuestCheckoutAddress>{
   final ScrollController _mainScrollController = ScrollController();
 
   int? _default_shipping_address = 0;

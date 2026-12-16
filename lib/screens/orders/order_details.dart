@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:ui';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/confirm_dialog.dart';
@@ -12,7 +13,9 @@ import 'package:active_ecommerce_cms_demo_app/custom/enum_classes.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/info_dialog.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/loading.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/order_detail_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
@@ -48,8 +51,10 @@ class OrderDetails extends StatefulWidget {
   _OrderDetailsState createState() => _OrderDetailsState();
 }
 
-class _OrderDetailsState extends State<OrderDetails> {
+class _OrderDetailsState extends State<OrderDetails>
+    with SafeSetStateMixin<OrderDetails> {
   final ScrollController _mainScrollController = ScrollController();
+  Timer? _reasonWarningTimer;
   final _steps = [
     'pending',
     'confirmed',
@@ -87,6 +92,7 @@ class _OrderDetailsState extends State<OrderDetails> {
     );
 
     _port.listen((dynamic data) {
+      if (!mounted) return;
       if (data[2] >= 100) {
         ToastComponent.showDialog("تم تنزيل الملف بنجاح.");
       }
@@ -102,6 +108,11 @@ class _OrderDetailsState extends State<OrderDetails> {
 
   @override
   void dispose() {
+    _reasonWarningTimer?.cancel();
+    IsolateNameServer.removePortNameMapping('downloader_send_port');
+    _port.close();
+    _mainScrollController.dispose();
+    _refundReasonController.dispose();
     super.dispose();
   }
 
@@ -314,7 +325,7 @@ class _OrderDetailsState extends State<OrderDetails> {
   onTapAskRefund(itemId, itemName, orderCode) {
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, StateSetter setState) {
             return AlertDialog(
@@ -485,8 +496,9 @@ class _OrderDetailsState extends State<OrderDetails> {
                           style: TextStyle(color: MyTheme.font_grey),
                         ),
                         onPressed: () {
+                          _reasonWarningTimer?.cancel();
                           _refundReasonController.clear();
-                          Navigator.of(context, rootNavigator: true).pop();
+                          UsefulElements.safePop(dialogContext);
                         },
                       ),
                     ),
@@ -513,7 +525,7 @@ class _OrderDetailsState extends State<OrderDetails> {
                           ),
                         ),
                         onPressed: () {
-                          onPressSubmitRefund(itemId, setState);
+                          onPressSubmitRefund(itemId, setState, dialogContext);
                         },
                       ),
                     ),
@@ -527,62 +539,59 @@ class _OrderDetailsState extends State<OrderDetails> {
     );
   }
 
-  shoWReasonWarning(setState) {
-    setState(() {
+  shoWReasonWarning(StateSetter dialogSetState, BuildContext dialogContext) {
+    if (!mounted || !dialogContext.mounted) return;
+    dialogSetState(() {
       _showReasonWarning = true;
     });
-    Timer timer = Timer(Duration(seconds: 2), () {
-      setState(() {
+    _reasonWarningTimer?.cancel();
+    _reasonWarningTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted || !dialogContext.mounted) return;
+      dialogSetState(() {
         _showReasonWarning = false;
       });
     });
   }
 
-  onPressSubmitRefund(itemId, setState) async {
+  onPressSubmitRefund(itemId, StateSetter dialogSetState, BuildContext dialogContext) async {
     var reason = _refundReasonController.text.toString();
 
     if (reason == "") {
-      shoWReasonWarning(setState);
+      shoWReasonWarning(dialogSetState, dialogContext);
       return;
     }
 
     var refundRequestSendResponse = await RefundRequestRepository().getRefundRequestSendResponse(id: itemId, reason: reason);
+    if (!mounted) return;
 
     if (refundRequestSendResponse.result == false) {
       ToastComponent.showDialog(refundRequestSendResponse.message);
       return;
     }
 
-    Navigator.of(context, rootNavigator: true).pop();
+    _reasonWarningTimer?.cancel();
+    UsefulElements.safePop(dialogContext);
     _refundReasonController.clear();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          refundRequestSendResponse.message,
-          style: TextStyle(color: MyTheme.font_grey),
-        ),
-        backgroundColor: MyTheme.soft_accent_color,
-        duration: const Duration(seconds: 3),
-        action: SnackBarAction(
-          label: AppLocalizations.of(context).show_request_list_ucf,
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) {
-                  return RefundRequest();
-                },
-              ),
-            ).then((value) {
-              onPopped(value);
-            });
-          },
-          textColor: MyTheme.accent_color,
-          disabledTextColor: Colors.grey,
-        ),
-      ),
-    );
+    if (mounted) {
+      AppSnackBar.success(
+        refundRequestSendResponse.message,
+        context: context,
+        actionLabel: AppLocalizations.of(context).show_request_list_ucf,
+        onAction: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) {
+                return RefundRequest();
+              },
+            ),
+          ).then((value) {
+            onPopped(value);
+          });
+        },
+      );
+    }
 
     reset();
     fetchAll();
@@ -1625,7 +1634,7 @@ class _OrderDetailsState extends State<OrderDetails> {
                 ),
               );
             } else {
-              return Navigator.of(context).pop();
+              UsefulElements.safePop(context);
             }
           },
         ),

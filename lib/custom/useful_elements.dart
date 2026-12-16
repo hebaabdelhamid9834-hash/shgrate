@@ -1,11 +1,37 @@
 import 'package:flutter/material.dart';
-
-import 'package:flutter/cupertino.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/main.dart';
 
 class UsefulElements {
+  static void safePop<T extends Object?>(
+    BuildContext context, {
+    T? result,
+    bool rootNavigator = false,
+  }) {
+    if (!context.mounted) return;
+    final route = ModalRoute.of(context);
+    if (!rootNavigator && route != null && !route.isCurrent) {
+      return;
+    }
+    final navigator = Navigator.maybeOf(context, rootNavigator: rootNavigator);
+    if (navigator != null && navigator.canPop()) {
+      navigator.pop<T>(result);
+      return;
+    }
+    if (!rootNavigator) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        if (router.canPop()) {
+          router.pop<T>(result);
+        } else if (router.routerDelegate.currentConfiguration.uri.path != '/') {
+          router.go('/');
+        }
+      }
+    }
+  }
+
   static backButton(context, {color = 'black'}) {
     return IconButton(
       padding: EdgeInsets.zero,
@@ -14,7 +40,7 @@ class UsefulElements {
         Icons.arrow_back_rounded,
         color: color == 'white' ? Colors.white : MyTheme.dark_font_grey,
       ),
-      onPressed: () => Navigator.pop(context),
+      onPressed: () => safePop(context),
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:provider/provider.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class BlogListScreen extends StatefulWidget {
   const BlogListScreen({super.key});
@@ -16,7 +17,7 @@ class BlogListScreen extends StatefulWidget {
   State<BlogListScreen> createState() => _BlogListScreenState();
 }
 
-class _BlogListScreenState extends State<BlogListScreen> {
+class _BlogListScreenState extends State<BlogListScreen> with SafeSetStateMixin<BlogListScreen>{
   bool _showSearchBar = false;
   final TextEditingController _searchController = TextEditingController();
   @override
@@ -167,6 +168,7 @@ class _BlogListScreenState extends State<BlogListScreen> {
                             blogProvider.blogs[index].banner,
                           ), // Replace with your image asset
                           fit: BoxFit.cover,
+                          onError: (_, __) {},
                         ),
                       ),
                       child: ClipRRect(

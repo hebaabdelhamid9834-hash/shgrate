@@ -9,6 +9,7 @@ import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class LastViewProduct extends StatefulWidget {
   const LastViewProduct({super.key});
@@ -17,7 +18,7 @@ class LastViewProduct extends StatefulWidget {
   State<LastViewProduct> createState() => _LastViewProductState();
 }
 
-class _LastViewProductState extends State<LastViewProduct> {
+class _LastViewProductState extends State<LastViewProduct> with SafeSetStateMixin<LastViewProduct>{
   //init
   bool _dataFetch = false;
   final dynamic _lastViewProducts = [];

@@ -9,6 +9,7 @@ import 'package:active_ecommerce_cms_demo_app/ui_elements/purchased_digital_prod
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PurchasedDigitalProducts extends StatefulWidget {
   const PurchasedDigitalProducts({super.key});
@@ -17,7 +18,7 @@ class PurchasedDigitalProducts extends StatefulWidget {
   _PurchasedDigitalProductsState createState() => _PurchasedDigitalProductsState();
 }
 
-class _PurchasedDigitalProductsState extends State<PurchasedDigitalProducts> {
+class _PurchasedDigitalProductsState extends State<PurchasedDigitalProducts> with SafeSetStateMixin<PurchasedDigitalProducts>{
   final ScrollController _mainScrollController = ScrollController();
 
   //init

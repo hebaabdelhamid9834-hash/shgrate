@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class StripeScreen extends StatefulWidget {
   double? amount;
@@ -35,7 +36,7 @@ class StripeScreen extends StatefulWidget {
   _StripeScreenState createState() => _StripeScreenState();
 }
 
-class _StripeScreenState extends State<StripeScreen> {
+class _StripeScreenState extends State<StripeScreen> with SafeSetStateMixin<StripeScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

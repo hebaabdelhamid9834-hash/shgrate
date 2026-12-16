@@ -67,8 +67,10 @@ class HomeBannerTwo extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                     child: InkWell(
                       onTap: () {
-                        var url = i.url?.split(AppConfig.DOMAIN_PATH).last ?? "";
-                        GoRouter.of(context).go(url);
+                        var url = (i.url?.split(AppConfig.DOMAIN_PATH).last ?? "").trim();
+                        if (url.startsWith('/')) {
+                          GoRouter.of(context).go(url);
+                        }
                       },
                       // child: AIZImage.radiusImage(i.photo, 6),
                       child: Image.asset('assets/placeholder.png'),

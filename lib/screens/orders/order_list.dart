@@ -11,6 +11,7 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:go_router/go_router.dart';
 import 'package:one_context/one_context.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PaymentStatus {
   String option_key;
@@ -66,7 +67,7 @@ class OrderList extends StatefulWidget {
   _OrderListState createState() => _OrderListState();
 }
 
-class _OrderListState extends State<OrderList> {
+class _OrderListState extends State<OrderList> with SafeSetStateMixin<OrderList>{
   final ScrollController _scrollController = ScrollController();
   final ScrollController _xcrollController = ScrollController();
 
@@ -373,7 +374,7 @@ class _OrderListState extends State<OrderList> {
                     ),
                   );
                 } else {
-                  return Navigator.of(context).pop();
+                  UsefulElements.safePop(context);
                 }
               },
             ),

@@ -1,4 +1,5 @@
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/shop_repository.dart';
@@ -6,6 +7,7 @@ import 'package:active_ecommerce_cms_demo_app/ui_elements/shop_square_card.dart'
 import 'package:flutter/material.dart';
 
 import 'package:active_ecommerce_cms_demo_app/data_model/shop_response.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class TopSellers extends StatefulWidget {
   const TopSellers({super.key});
@@ -14,7 +16,7 @@ class TopSellers extends StatefulWidget {
   State<TopSellers> createState() => _TopSellersState();
 }
 
-class _TopSellersState extends State<TopSellers> {
+class _TopSellersState extends State<TopSellers> with SafeSetStateMixin<TopSellers>{
   ScrollController? _scrollController;
   List<Shop> topSellers = [];
   bool isInit = false;
@@ -95,7 +97,7 @@ class _TopSellersState extends State<TopSellers> {
           color: MyTheme.dark_font_grey,
           size: 20,
         ),
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: () => UsefulElements.safePop(context),
       ),
       title: Text(
         LangText(context).local.top_sellers_ucf,

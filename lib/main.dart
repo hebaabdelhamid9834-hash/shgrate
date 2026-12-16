@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/aiz_route.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/whatsapp_floating_button.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
@@ -60,6 +62,7 @@ import 'package:shared_value/shared_value.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = _AppHttpOverrides();
 
   var firebaseInitialized = false;
   try {
@@ -136,7 +139,16 @@ class _WhatsAppRouteObserver extends NavigatorObserver {
 
 final _whatsAppRouteObserver = _WhatsAppRouteObserver();
 
-var routes = GoRouter(
+MaterialPage<void> _buildMaterialPage(GoRouterState state, Widget child) {
+  return MaterialPage<void>(
+    key: state.pageKey,
+    name: state.name ?? state.matchedLocation,
+    restorationId: state.pageKey.value,
+    child: child,
+  );
+}
+
+GoRouter routes = GoRouter(
   overridePlatformDefaultLocation: false,
   navigatorKey: OneContext().key,
   observers: [_whatsAppRouteObserver],
@@ -145,142 +157,197 @@ var routes = GoRouter(
     GoRoute(
       path: '/',
       name: "Home",
-      pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: Index()),
+      onExit: (BuildContext context, GoRouterState state) {
+        final matches = routes.routerDelegate.currentConfiguration.matches;
+        if (matches.length <= 1) {
+          return false;
+        }
+        final first = matches.first;
+        if (first is RouteMatch && first.pageKey == state.pageKey) {
+          return false;
+        }
+        return true;
+      },
+      pageBuilder: (BuildContext context, GoRouterState state) =>
+          _buildMaterialPage(state, Index()),
       routes: [
         GoRoute(
           path: "customer_products",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: MyClassifiedAds()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, MyClassifiedAds()),
         ),
         GoRoute(
           path: "customer-products",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: ClassifiedAds()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, ClassifiedAds()),
         ),
         GoRoute(
           path: "customer-product/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: ClassifiedAdsDetails(slug: getParameter(state, "slug")),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            ClassifiedAdsDetails(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "product/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: ProductDetails(slug: getParameter(state, "slug")),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            ProductDetails(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "customer-packages",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: UpdatePackage()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, UpdatePackage()),
         ),
         GoRoute(
           path: "auction_product_bids",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: AuthMiddleware(AuctionBiddedProducts()).next(),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            AuthMiddleware(AuctionBiddedProducts()).next(),
           ),
         ),
         GoRoute(
           path: "users/login",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: Login()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, Login()),
         ),
         GoRoute(
           path: "users/registration",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: Registration()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, Registration()),
         ),
         GoRoute(
           path: "dashboard",
           name: "Profile",
-          pageBuilder: (BuildContext context, GoRouterState state) => AIZRoute.rightTransition(Profile()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              AIZRoute.rightTransition(
+            Profile(),
+            key: state.pageKey,
+            name: state.name ?? state.matchedLocation,
+          ),
         ),
         GoRoute(
           path: "auction-products",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: AuctionProducts()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, AuctionProducts()),
         ),
         GoRoute(
           path: "auction-product/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: AuctionProductsDetails(
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            AuctionProductsDetails(
               slug: getParameter(state, "slug"),
             ),
           ),
         ),
         GoRoute(
           path: "auction/purchase_history",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: AuthMiddleware(AuctionPurchaseHistory()).next(),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            AuthMiddleware(AuctionPurchaseHistory()).next(),
           ),
         ),
         GoRoute(
           path: "brand/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: (BrandProducts(slug: getParameter(state, "slug"))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            BrandProducts(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "brands",
           name: "Brands",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: Filter(selected_filter: "brands")),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, Filter(selected_filter: "brands")),
         ),
         GoRoute(
           path: "cart",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: AuthMiddleware(Cart()).next()),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, AuthMiddleware(Cart()).next()),
         ),
         GoRoute(
           path: "categories",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: (CategoryList(slug: getParameter(state, "slug"))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            CategoryList(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "category/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: (CategoryProducts(slug: getParameter(state, "slug"))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            CategoryProducts(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "flash-deals",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: (FlashDealList())),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, FlashDealList()),
         ),
         GoRoute(
           path: "flash-deal/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: (FlashDealProducts(slug: getParameter(state, "slug"))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            FlashDealProducts(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "followed-seller",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: (FollowedSellers())),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, FollowedSellers()),
         ),
         GoRoute(
           path: "purchase_history",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: (OrderList())),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, OrderList()),
         ),
         GoRoute(
           path: "purchase_history/details/:id",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: (OrderDetails(id: int.parse(getParameter(state, "id")))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            OrderDetails(id: int.parse(getParameter(state, "id"))),
           ),
         ),
         GoRoute(
           path: "sellers",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: (Filter(selected_filter: "sellers"))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, Filter(selected_filter: "sellers")),
         ),
         GoRoute(
           path: "shop/:slug",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: (SellerDetails(slug: getParameter(state, "slug"))),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            SellerDetails(slug: getParameter(state, "slug")),
           ),
         ),
         GoRoute(
           path: "todays-deal",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: (TodaysDealProducts())),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, TodaysDealProducts()),
         ),
         GoRoute(
           path: "coupons",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(child: (Coupons())),
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(state, Coupons()),
         ),
         GoRoute(
           path: "offers",
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: ShortsScreen(
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            ShortsScreen(
               url: state.uri.queryParameters['url'],
               isVideo: state.uri.queryParameters['video'] == '1',
             ),
@@ -288,9 +355,10 @@ var routes = GoRouter(
         ),
         GoRoute(
           path: "shorts",
-          
-          pageBuilder: (BuildContext context, GoRouterState state) => MaterialPage(
-            child: ShortsScreen(
+          pageBuilder: (BuildContext context, GoRouterState state) =>
+              _buildMaterialPage(
+            state,
+            ShortsScreen(
               url: state.uri.queryParameters['url'],
               isVideo: state.uri.queryParameters['video'] == '1',
             ),
@@ -355,6 +423,10 @@ class _MyAppState extends State<MyApp> {
               final locale = provider.locale;
               final lang = locale.languageCode.toLowerCase();
               final isRtl = lang == 'ar' || lang == 'fa' || lang == 'ur' || lang == 'he';
+              final double baseBottom =
+                  MediaQuery.viewPaddingOf(context).bottom > 0
+                      ? MediaQuery.viewPaddingOf(context).bottom + 86
+                      : 94;
               // MaterialApp.builder is above the Router inherited scope, so
               // GoRouter.of(context) is unavailable here. Listen to the app's
               // router delegate, imperative navigator observer, and splash
@@ -362,42 +434,59 @@ class _MyAppState extends State<MyApp> {
               // navigation transition.
               final wrapped = Directionality(
                 textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-                child: Stack(
-                  children: [
-                    child!,
-                    PositionedDirectional(
-                      end: 16,
-                      bottom: MediaQuery.viewPaddingOf(context).bottom > 0
-                          ? MediaQuery.viewPaddingOf(context).bottom + 86
-                          : 94,
-                      child: ListenableBuilder(
-                        listenable: Listenable.merge([
-                          routes.routerDelegate,
-                          WhatsAppFloatingButton.activeRouteNameNotifier,
-                          WhatsAppFloatingButton.splashFinishedNotifier,
-                        ]),
-                        builder: (context, _) {
-                          if (!WhatsAppFloatingButton.splashFinishedNotifier.value) {
-                            return const SizedBox.shrink();
-                          }
-                          final config = routes.routerDelegate.currentConfiguration;
-                          final currentPath = config.uri.path;
-                          final lastLocation =
-                              config.isNotEmpty ? config.last.matchedLocation : null;
-                          final topRouteName =
-                              WhatsAppFloatingButton.activeRouteNameNotifier.value;
-                          final shouldHide =
-                              WhatsAppFloatingButton.shouldHideForRoute(currentPath) ||
-                              WhatsAppFloatingButton.shouldHideForRoute(lastLocation) ||
-                              WhatsAppFloatingButton.shouldHideForRoute(topRouteName);
-                          if (shouldHide) {
-                            return const SizedBox.shrink();
-                          }
-                          return const WhatsAppFloatingButton();
-                        },
-                      ),
-                    ),
-                  ],
+                child: ListenableBuilder(
+                  listenable: WhatsAppFloatingButton.extraBottomOffsetNotifier,
+                  child: child,
+                  builder: (context, appChild) {
+                    final double extraBottom =
+                        WhatsAppFloatingButton.extraBottomOffsetNotifier.value;
+                    return Stack(
+                      children: [
+                        appChild!,
+                        AnimatedPositionedDirectional(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          end: 16,
+                          bottom: baseBottom + extraBottom,
+                          child: ListenableBuilder(
+                            listenable: Listenable.merge([
+                              routes.routerDelegate,
+                              WhatsAppFloatingButton.activeRouteNameNotifier,
+                              WhatsAppFloatingButton.splashFinishedNotifier,
+                            ]),
+                            builder: (context, _) {
+                              if (!WhatsAppFloatingButton
+                                  .splashFinishedNotifier.value) {
+                                return const SizedBox.shrink();
+                              }
+                              final config =
+                                  routes.routerDelegate.currentConfiguration;
+                              final currentPath = config.uri.path;
+                              final lastLocation = config.isNotEmpty
+                                  ? config.last.matchedLocation
+                                  : null;
+                              final topRouteName = WhatsAppFloatingButton
+                                  .activeRouteNameNotifier.value;
+                              final shouldHide =
+                                  WhatsAppFloatingButton.shouldHideForRoute(
+                                    currentPath,
+                                  ) ||
+                                  WhatsAppFloatingButton.shouldHideForRoute(
+                                    lastLocation,
+                                  ) ||
+                                  WhatsAppFloatingButton.shouldHideForRoute(
+                                    topRouteName,
+                                  );
+                              if (shouldHide) {
+                                return const SizedBox.shrink();
+                              }
+                              return const WhatsAppFloatingButton();
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               );
               return OneContext().builder(context, wrapped);
@@ -415,6 +504,7 @@ class _MyAppState extends State<MyApp> {
               scrollbarTheme: ScrollbarThemeData(
                 thumbVisibility: WidgetStateProperty.all<bool>(false),
               ),
+              snackBarTheme: AppSnackBar.themeData(),
             ),
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,
@@ -434,5 +524,16 @@ class _MyAppState extends State<MyApp> {
         },
       ),
     );
+  }
+}
+
+class _AppHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    client.maxConnectionsPerHost = 6;
+    client.connectionTimeout = const Duration(seconds: 20);
+    client.idleTimeout = const Duration(seconds: 10);
+    return client;
   }
 }

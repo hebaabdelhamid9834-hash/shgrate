@@ -6,6 +6,7 @@ import 'package:active_ecommerce_cms_demo_app/screens/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Splash extends StatefulWidget {
   const Splash({super.key});
@@ -14,13 +15,15 @@ class Splash extends StatefulWidget {
   _SplashState createState() => _SplashState();
 }
 
-class _SplashState extends State<Splash> {
+class _SplashState extends State<Splash> with SafeSetStateMixin<Splash>{
   PackageInfo _packageInfo = PackageInfo(
     appName: AppConfig.app_name,
     packageName: 'Unknown',
     version: AppConfig.app_version,
     buildNumber: 'Unknown',
   );
+
+  Timer? _navigationTimer;
 
   @override
   void initState() {
@@ -34,6 +37,7 @@ class _SplashState extends State<Splash> {
 
   @override
   void dispose() {
+    _navigationTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom]);
     super.dispose();
   }
@@ -49,7 +53,8 @@ class _SplashState extends State<Splash> {
   }
 
   void _navigateToMain() {
-    Timer(const Duration(seconds: 3), () {
+    _navigationTimer?.cancel();
+    _navigationTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => Main()),
@@ -130,12 +135,14 @@ class CustomSplashScreen extends StatefulWidget {
   _CustomSplashScreenState createState() => _CustomSplashScreenState();
 }
 
-class _CustomSplashScreenState extends State<CustomSplashScreen> {
+class _CustomSplashScreenState extends State<CustomSplashScreen> with SafeSetStateMixin<CustomSplashScreen>{
+  Timer? _splashTimer;
+
   @override
   void initState() {
     super.initState();
     if (widget.navigateAfterFuture == null) {
-      Timer(Duration(seconds: widget.seconds ?? 3), () {
+      _splashTimer = Timer(Duration(seconds: widget.seconds ?? 3), () {
         if (!mounted) return;
         if (widget.navigateAfterSeconds is Widget) {
           Navigator.of(context).pushReplacement(widget.pageRoute != null ? widget.pageRoute! : MaterialPageRoute(builder: (_) => widget.navigateAfterSeconds));
@@ -153,6 +160,12 @@ class _CustomSplashScreenState extends State<CustomSplashScreen> {
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _splashTimer?.cancel();
+    super.dispose();
   }
 
   @override

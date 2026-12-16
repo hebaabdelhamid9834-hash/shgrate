@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class CommonWebviewScreen extends StatefulWidget {
   const CommonWebviewScreen({
@@ -23,7 +25,7 @@ class CommonWebviewScreen extends StatefulWidget {
   _CommonWebviewScreenState createState() => _CommonWebviewScreenState();
 }
 
-class _CommonWebviewScreenState extends State<CommonWebviewScreen> {
+class _CommonWebviewScreenState extends State<CommonWebviewScreen> with SafeSetStateMixin<CommonWebviewScreen>{
   final WebViewController _webViewController = WebViewController();
   bool _isLoading = true;
   int _loadingProgress = 0;
@@ -186,7 +188,7 @@ class _CommonWebviewScreenState extends State<CommonWebviewScreen> {
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: Text(

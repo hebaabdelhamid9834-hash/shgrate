@@ -318,6 +318,10 @@ class _FlashDealListState extends State<FlashDealList> {
                   flashDealResponse.flashDeals[flashDealIndex].products.products[productIndex].image,
                 ),
                 fit: BoxFit.cover, // Ensures the image fits within the rounded corners
+                imageErrorBuilder: (_, __, ___) => Image.asset(
+                  'assets/placeholder.png',
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
           ),
@@ -385,6 +389,12 @@ class _FlashDealListState extends State<FlashDealList> {
         fit: BoxFit.cover,
         width: DeviceInfo(context).width,
         height: 180,
+        imageErrorBuilder: (_, __, ___) => Image.asset(
+          'assets/placeholder_rectangle.png',
+          fit: BoxFit.cover,
+          width: DeviceInfo(context).width,
+          height: 180,
+        ),
       ),
     );
   }
@@ -608,7 +618,7 @@ class _FlashDealListState extends State<FlashDealList> {
           color: MyTheme.dark_font_grey,
           size: 20,
         ),
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: () => UsefulElements.safePop(context),
       ),
       title: Text(
         AppLocalizations.of(context).flash_deals_ucf,

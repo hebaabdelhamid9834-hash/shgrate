@@ -10,6 +10,7 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'package:active_ecommerce_cms_demo_app/repositories/classified_product_repository.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class ClassifiedAds extends StatefulWidget {
   const ClassifiedAds({super.key});
@@ -18,7 +19,7 @@ class ClassifiedAds extends StatefulWidget {
   _ClassifiedAdsState createState() => _ClassifiedAdsState();
 }
 
-class _ClassifiedAdsState extends State<ClassifiedAds> {
+class _ClassifiedAdsState extends State<ClassifiedAds> with SafeSetStateMixin<ClassifiedAds>{
   final ScrollController _mainScrollController = ScrollController();
 
   //init

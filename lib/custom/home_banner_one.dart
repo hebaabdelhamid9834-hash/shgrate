@@ -137,6 +137,7 @@ import 'package:go_router/go_router.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/home_presenter.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/aiz_image.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 
 class HomeBannerOne extends StatelessWidget {
   final HomePresenter? homeData;
@@ -197,8 +198,9 @@ class HomeBannerOne extends StatelessWidget {
                           final String? fullUrl = bannerItem.url;
 
                           if (fullUrl == null || fullUrl.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('No link available')),
+                            AppSnackBar.warning(
+                              'No link available',
+                              context: context,
                             );
                             return;
                           }
@@ -217,13 +219,15 @@ class HomeBannerOne extends StatelessWidget {
                             } else if (uri.path.contains('/brand/')) {
                               GoRouter.of(context).push('/brand/$slug');
                             } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Unknown link type')),
+                              AppSnackBar.warning(
+                                'Unknown link type',
+                                context: context,
                               );
                             }
                           } catch (e) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Invalid link: $e')),
+                            AppSnackBar.error(
+                              'Invalid link: $e',
+                              context: context,
                             );
                           }
                         },

@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class OnlinePay extends StatefulWidget {
   String? title;
@@ -34,7 +35,7 @@ class OnlinePay extends StatefulWidget {
   _OnlinePayState createState() => _OnlinePayState();
 }
 
-class _OnlinePayState extends State<OnlinePay> {
+class _OnlinePayState extends State<OnlinePay> with SafeSetStateMixin<OnlinePay>{
   int? _combined_order_id = 0;
   bool _initial_url_fetched = false;
 

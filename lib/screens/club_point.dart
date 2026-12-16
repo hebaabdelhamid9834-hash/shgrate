@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
@@ -10,6 +11,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/clubpoint_repository.
 import 'package:active_ecommerce_cms_demo_app/screens/wallet.dart';
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Clubpoint extends StatefulWidget {
   const Clubpoint({super.key});
@@ -18,7 +20,7 @@ class Clubpoint extends StatefulWidget {
   _ClubpointState createState() => _ClubpointState();
 }
 
-class _ClubpointState extends State<Clubpoint> {
+class _ClubpointState extends State<Clubpoint> with SafeSetStateMixin<Clubpoint>{
   final ScrollController _xcrollController = ScrollController();
 
   final List<dynamic> _list = [];
@@ -41,6 +43,12 @@ class _ClubpointState extends State<Clubpoint> {
         fetchData();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _xcrollController.dispose();
+    super.dispose();
   }
 
   fetchData() async {
@@ -69,14 +77,33 @@ class _ClubpointState extends State<Clubpoint> {
     fetchData();
   }
 
-  onPressConvert(itemId, SnackBar convertedSnackbar) async {
+  onPressConvert(itemId) async {
     if (itemId == null) return;
 
     var clubpointToWalletResponse = await ClubpointRepository().getClubpointToWalletResponse(itemId);
     if (clubpointToWalletResponse.result == false) {
       ToastComponent.showDialog(clubpointToWalletResponse.message);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(convertedSnackbar);
+      if (mounted) {
+        AppSnackBar.success(
+          AppLocalizations.of(context)?.points_converted_to_wallet ?? "تم تحويل النقاط إلى المحفظة",
+          context: context,
+          icon: Icons.account_balance_wallet_rounded,
+          actionLabel: AppLocalizations.of(context)?.show_wallet_all_capital ?? "عرض المحفظة",
+          onAction: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) {
+                  return Wallet();
+                },
+              ),
+            ).then((value) {
+              onPopped(value);
+            });
+          },
+        );
+      }
       setState(() {
         _converted_ids.add(itemId);
       });
@@ -90,32 +117,6 @@ class _ClubpointState extends State<Clubpoint> {
 
   @override
   Widget build(BuildContext context) {
-    SnackBar convertedSnackbar = SnackBar(
-      content: Text(
-        AppLocalizations.of(context)?.points_converted_to_wallet ?? "تم تحويل النقاط إلى المحفظة",
-        style: TextStyle(color: MyTheme.font_grey),
-      ),
-      backgroundColor: MyTheme.soft_accent_color,
-      duration: const Duration(seconds: 3),
-      action: SnackBarAction(
-        label: AppLocalizations.of(context)?.show_wallet_all_capital ?? "عرض المحفظة",
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) {
-                return Wallet();
-              },
-            ),
-          ).then((value) {
-            onPopped(value);
-          });
-        },
-        textColor: MyTheme.accent_color,
-        disabledTextColor: Colors.grey,
-      ),
-    );
-
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
@@ -138,7 +139,7 @@ class _ClubpointState extends State<Clubpoint> {
                     delegate: SliverChildListDelegate([
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: buildList(convertedSnackbar),
+                        child: buildList(),
                       ),
                     ]),
                   ),
@@ -173,12 +174,7 @@ class _ClubpointState extends State<Clubpoint> {
       backgroundColor: MyTheme.mainColor,
       scrolledUnderElevation: 0.0,
       centerTitle: false,
-      leading: Builder(
-        builder: (context) => IconButton(
-          icon: UsefulElements.backButton(context),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
+      leading: UsefulElements.backButton(context),
       title: Text(
         AppLocalizations.of(context)?.earned_points_ucf ?? "النقاط المكتسبة",
         style: TextStyle(
@@ -192,7 +188,7 @@ class _ClubpointState extends State<Clubpoint> {
     );
   }
 
-  buildList(SnackBar convertedSnackbar) {
+  buildList() {
     if (_isInitial && _list.isEmpty) {
       return SingleChildScrollView(
         child: ShimmerHelper().buildListShimmer(
@@ -210,7 +206,7 @@ class _ClubpointState extends State<Clubpoint> {
           physics: NeverScrollableScrollPhysics(),
           shrinkWrap: true,
           itemBuilder: (context, index) {
-            return buildItemCard(index, convertedSnackbar);
+            return buildItemCard(index);
           },
         ),
       );
@@ -225,7 +221,7 @@ class _ClubpointState extends State<Clubpoint> {
     }
   }
 
-  Widget buildItemCard(int index, SnackBar convertedSnackbar) {
+  Widget buildItemCard(int index) {
     final item = _list[index];
     return Container(
       height: 91,
@@ -334,7 +330,7 @@ class _ClubpointState extends State<Clubpoint> {
                                   style: TextStyle(color: Colors.white, fontSize: 10),
                                 ),
                                 onPressed: () {
-                                  onPressConvert(item.id, convertedSnackbar);
+                                  onPressConvert(item.id);
                                 },
                               ),
                             ),

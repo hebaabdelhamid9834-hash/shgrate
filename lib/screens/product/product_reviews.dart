@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
@@ -14,6 +15,7 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class ProductReviews extends StatefulWidget {
   int? id;
@@ -24,7 +26,7 @@ class ProductReviews extends StatefulWidget {
   _ProductReviewsState createState() => _ProductReviewsState();
 }
 
-class _ProductReviewsState extends State<ProductReviews> {
+class _ProductReviewsState extends State<ProductReviews> with SafeSetStateMixin<ProductReviews>{
   final TextEditingController _myReviewTextController = TextEditingController();
   final ScrollController _xcrollController = ScrollController();
   ScrollController scrollController = ScrollController();
@@ -231,7 +233,7 @@ class _ProductReviewsState extends State<ProductReviews> {
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back_rounded, color: MyTheme.dark_font_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: Text(

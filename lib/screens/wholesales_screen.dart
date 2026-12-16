@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
@@ -45,7 +46,7 @@ class _WholesalesScreenState extends State<WholesalesScreen> {
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: Text(
@@ -198,6 +199,10 @@ class _WholeSalesProductCardState extends State<WholeSalesProductCard> {
                             placeholder: 'assets/placeholder.png',
                             image: widget.image ?? 'assets/placeholder.png',
                             fit: BoxFit.cover,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       ),

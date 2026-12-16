@@ -1,9 +1,11 @@
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_credit_card/flutter_credit_card.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PaymentService {
   static const String _baseUrl = '${AppConfig.BASE_URL}/cyber-source/payment/pay';
@@ -60,7 +62,7 @@ class CybersourceWithCard extends StatefulWidget {
   _CybersourceWithCardState createState() => _CybersourceWithCardState();
 }
 
-class _CybersourceWithCardState extends State<CybersourceWithCard> {
+class _CybersourceWithCardState extends State<CybersourceWithCard> with SafeSetStateMixin<CybersourceWithCard>{
   String cardNumber = '';
   String expiryDate = '';
   String cardHolderName = '';
@@ -160,20 +162,19 @@ class _CybersourceWithCardState extends State<CybersourceWithCard> {
         email: 'john.doe@example.com',
       );
 
+      if (!mounted) return;
       if (paymentResponse['status'] == 'AUTHORIZED') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Payment successful!')),
-        );
+        AppSnackBar.success('Payment successful!', context: context);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Payment failed: ${paymentResponse['error']}')),
+        AppSnackBar.error(
+          'Payment failed: ${paymentResponse['error']}',
+          context: context,
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      if (mounted) {
+        AppSnackBar.error('Error: $e', context: context);
+      }
     } finally {
       setState(() => isLoading = false);
     }

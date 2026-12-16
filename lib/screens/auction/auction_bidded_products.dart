@@ -12,6 +12,7 @@ import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/cart_repository.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class AuctionBiddedProducts extends StatefulWidget {
   const AuctionBiddedProducts({super.key});
@@ -20,7 +21,7 @@ class AuctionBiddedProducts extends StatefulWidget {
   State<AuctionBiddedProducts> createState() => _AuctionBiddedProductsState();
 }
 
-class _AuctionBiddedProductsState extends State<AuctionBiddedProducts> {
+class _AuctionBiddedProductsState extends State<AuctionBiddedProducts> with SafeSetStateMixin<AuctionBiddedProducts>{
   final ScrollController _scrollController = ScrollController(initialScrollOffset: 0);
   bool _isDataFetch = false;
   double mHeight = 0.0, mWidht = 0.0;
@@ -103,6 +104,12 @@ class _AuctionBiddedProductsState extends State<AuctionBiddedProducts> {
     scrollControllerPosition();
     fetchAll();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override

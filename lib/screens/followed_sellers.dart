@@ -11,6 +11,7 @@ import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/shop_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/seller_details.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class FollowedSellers extends StatefulWidget {
   const FollowedSellers({super.key});
@@ -19,7 +20,7 @@ class FollowedSellers extends StatefulWidget {
   State<FollowedSellers> createState() => _FollowedSellersState();
 }
 
-class _FollowedSellersState extends State<FollowedSellers> {
+class _FollowedSellersState extends State<FollowedSellers> with SafeSetStateMixin<FollowedSellers>{
   List<SellerInfo> sellers = [];
   int page = 1;
   bool _isShopsInitial = false;
@@ -73,6 +74,12 @@ class _FollowedSellersState extends State<FollowedSellers> {
     });
 
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override

@@ -1,381 +1,641 @@
-import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
+import 'dart:async';
+
+import 'package:active_ecommerce_cms_demo_app/custom/checkout_step_indicator.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/whatsapp_floating_button.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/category_response.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/category_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/product_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/product_card.dart';
 import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class CategoryProducts extends StatefulWidget {
   const CategoryProducts({super.key, required this.slug});
   final String slug;
 
   @override
-  _CategoryProductsState createState() => _CategoryProductsState();
+  State<CategoryProducts> createState() => _CategoryProductsState();
 }
 
-class _CategoryProductsState extends State<CategoryProducts> {
+class _CategoryProductsState extends State<CategoryProducts> with SafeSetStateMixin<CategoryProducts>{
   final ScrollController _scrollController = ScrollController();
   final ScrollController _xcrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   int _page = 1;
-  int? _totalData = 0;
+  int _totalData = 0;
   bool _isInitial = true;
-  String _searchKey = "";
+  bool _isFetchingMore = false;
+  bool _hasError = false;
+  String _searchKey = '';
   Category? categoryInfo;
   bool _showSearchBar = false;
   final List<dynamic> _productList = [];
-  bool _showLoadingContainer = false;
   final List<Category> _subCategoryList = [];
-
-  // getSubCategory() async {
-  //   var res = await CategoryRepository().getCategories(parent_id: widget.slug);
-  //   _subCategoryList.addAll(res.categories!);
-  //   setState(() {});
-  // }
-  getSubCategory() async {
-    var res = await CategoryRepository().getCategories(parent_id: widget.slug);
-    if (res.categories != null) {
-      _subCategoryList.addAll(res.categories!);
-    }
-    setState(() {});
-  }
-
-  getCategoryInfo() async {
-    var res = await CategoryRepository().getCategoryInfo(widget.slug);
-    print(res.categories.toString());
-    if (res.categories?.isNotEmpty ?? false) {
-      categoryInfo = res.categories?.first;
-    }
-    setState(() {});
-  }
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
     getCategoryInfo();
-    fetchAllDate();
+    fetchAllData();
 
-    _xcrollController.addListener(() {
-      if (_xcrollController.position.pixels == _xcrollController.position.maxScrollExtent) {
-        setState(() {
-          _page++;
-        });
-        _showLoadingContainer = true;
-        fetchData();
-      }
-    });
+    _xcrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
-    // TODO: implement dispose
+    _searchDebounce?.cancel();
+    _xcrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _xcrollController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  fetchData() async {
-    var productResponse = await ProductRepository().getCategoryProducts(
-      id: widget.slug,
-      page: _page,
-      name: _searchKey,
-    );
-    _productList.addAll(productResponse.products!);
-    _isInitial = false;
-    _totalData = productResponse.meta!.total;
-    _showLoadingContainer = false;
-    setState(() {});
+  void _syncWhatsAppOffset() {
+    if (WhatsAppFloatingButton.extraBottomOffsetNotifier.value == 0.0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      WhatsAppFloatingButton.extraBottomOffsetNotifier.value = 0.0;
+    });
   }
 
-  fetchAllDate() {
-    fetchData();
-    getSubCategory();
+  void _onScroll() {
+    if (!_xcrollController.hasClients) return;
+    if (_isInitial || _isFetchingMore || _hasError) return;
+    if (_totalData > 0 && _productList.length >= _totalData) return;
+
+    final pos = _xcrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 200) {
+      setState(() {
+        _page++;
+        _isFetchingMore = true;
+      });
+      fetchData();
+    }
   }
 
-  reset() {
-    _subCategoryList.clear();
+  Future<void> getSubCategory() async {
+    try {
+      final res =
+          await CategoryRepository().getCategories(parent_id: widget.slug);
+      if (!mounted) return;
+      setState(() {
+        _subCategoryList
+          ..clear()
+          ..addAll(res.categories ?? const <Category>[]);
+      });
+    } catch (_) {
+      // Keep screen functional even if subcategories request fails.
+    }
+  }
+
+  Future<void> getCategoryInfo() async {
+    try {
+      final res = await CategoryRepository().getCategoryInfo(widget.slug);
+      if (!mounted) return;
+      if (res.categories?.isNotEmpty ?? false) {
+        setState(() {
+          categoryInfo = res.categories!.first;
+        });
+      }
+    } catch (_) {
+      // Non-fatal; title falls back gracefully.
+    }
+  }
+
+  Future<void> fetchData() async {
+    final int requestedPage = _page;
+    final String requestedKey = _searchKey;
+
+    try {
+      final productResponse = await ProductRepository().getCategoryProducts(
+        id: widget.slug,
+        page: requestedPage,
+        name: requestedKey,
+      );
+      if (!mounted) return;
+      if (requestedKey != _searchKey) return;
+
+      final fetched = productResponse.products ?? const <dynamic>[];
+      setState(() {
+        if (requestedPage == 1) {
+          _productList.clear();
+        }
+        _productList.addAll(fetched);
+        _isInitial = false;
+        _isFetchingMore = false;
+        _hasError = false;
+        _totalData = productResponse.meta?.total ?? _productList.length;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        if (requestedPage > 1 && _page == requestedPage) {
+          _page--;
+        }
+        _isInitial = false;
+        _isFetchingMore = false;
+        if (_productList.isEmpty) {
+          _hasError = true;
+        }
+      });
+    }
+  }
+
+  Future<void> fetchAllData() async {
+    await Future.wait([
+      fetchData(),
+      getSubCategory(),
+    ]);
+  }
+
+  void _resetProductsOnly() {
     _productList.clear();
     _isInitial = true;
+    _isFetchingMore = false;
+    _hasError = false;
     _totalData = 0;
     _page = 1;
-    _showLoadingContainer = false;
     setState(() {});
+  }
+
+  void _triggerSearch(String query, {bool immediate = false}) {
+    _searchDebounce?.cancel();
+    final trimmed = query.trim();
+    if (immediate) {
+      _searchKey = trimmed;
+      _resetProductsOnly();
+      fetchData();
+      return;
+    }
+
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      if (_searchKey == trimmed) return;
+      _searchKey = trimmed;
+      _resetProductsOnly();
+      fetchData();
+    });
+  }
+
+  void _closeSearch() {
+    _searchDebounce?.cancel();
+    FocusScope.of(context).unfocus();
+    final bool hadSearch =
+        _searchKey.isNotEmpty || _searchController.text.isNotEmpty;
+    _searchController.clear();
+    setState(() {
+      _showSearchBar = false;
+      _searchKey = '';
+    });
+    if (hadSearch) {
+      _resetProductsOnly();
+      fetchData();
+    }
   }
 
   Future<void> _onRefresh() async {
-    reset();
-    fetchAllDate();
+    _productList.clear();
+    _isInitial = true;
+    _isFetchingMore = false;
+    _hasError = false;
+    _totalData = 0;
+    _page = 1;
+    setState(() {});
+    await fetchAllData();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: MyTheme.mainColor,
-      appBar: buildAppBar(context),
-      body: Stack(
-        children: [
-          buildProductList(),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: buildLoadingContainer(),
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      _syncWhatsAppOffset();
+    }
+
+    final bool isRtl = app_language_rtl.$ ?? true;
+
+    return Directionality(
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: MyTheme.mainColor,
+        body: Column(
+          children: [
+            _buildPinnedHeader(context, isRtl),
+            Expanded(
+              child: Stack(
+                children: [
+                  _buildProductList(context, isRtl),
+                  _buildFloatingPaginationPill(context),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPinnedHeader(BuildContext context, bool isRtl) {
+    final String categoryName = (categoryInfo?.name ?? '').trim();
+    final String searchHint = categoryName.isNotEmpty
+        ? '${AppLocalizations.of(context).search_products_from} $categoryName'
+        : AppLocalizations.of(context).search_product_here;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        border: Border(
+          bottom: BorderSide(color: MyTheme.light_grey, width: 1),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
-    );
-  }
-
-  Container buildLoadingContainer() {
-    return Container(
-      height: _showLoadingContainer ? 36 : 0,
-      width: double.infinity,
-      color: Colors.white,
-      child: Center(
-        child: Text(
-          _totalData == _productList.length ? AppLocalizations.of(context).no_more_products_ucf : AppLocalizations.of(context).loading_more_products_ucf,
-        ),
-      ),
-    );
-  }
-
-  AppBar buildAppBar(BuildContext context) {
-    return AppBar(
-      automaticallyImplyLeading: false,
-      toolbarHeight: _subCategoryList.isEmpty ? DeviceInfo(context).height! / 10 : DeviceInfo(context).height! / 6.5,
-      flexibleSpace: Container(
-        height: DeviceInfo(context).height! / 4,
-        width: DeviceInfo(context).width,
-        color: Color(0xffF2F1F6),
-        alignment: Alignment.topRight,
-      ),
-      bottom: PreferredSize(
-        preferredSize: Size.fromHeight(-35),
-        child: AnimatedContainer(
-          color: MyTheme.mainColor,
-          height: _subCategoryList.isEmpty ? 0 : 40,
-          duration: Duration(milliseconds: 500),
-          child: !_isInitial ? buildSubCategory() : buildSubCategory(),
-        ),
-      ),
-      title: buildAppBarTitle(context),
-      elevation: 0.0,
-      titleSpacing: 0,
-    );
-  }
-
-  Widget buildAppBarTitle(BuildContext context) {
-    return AnimatedCrossFade(
-      firstChild: buildAppBarTitleOption(context),
-      secondChild: buildAppBarSearchOption(context),
-      firstCurve: Curves.fastOutSlowIn,
-      secondCurve: Curves.fastOutSlowIn,
-      crossFadeState: _showSearchBar ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-      duration: Duration(milliseconds: 500),
-    );
-  }
-
-  Container buildAppBarTitleOption(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 37),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 20,
-            child: UsefulElements.backButton(context, color: "black"),
-          ),
-          Container(
-            padding: EdgeInsets.only(left: 10),
-            width: DeviceInfo(context).width! / 2,
-            child: Text(
-              categoryInfo?.name ?? "",
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 54,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: _showSearchBar
+                      ? Row(
+                          key: const ValueKey('search_bar'),
+                          children: [
+                            UsefulElements.backButton(context),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: SizedBox(
+                                height: 40,
+                                child: TextField(
+                                  controller: _searchController,
+                                  autofocus: true,
+                                  textInputAction: TextInputAction.search,
+                                  onChanged: (txt) => _triggerSearch(txt),
+                                  onSubmitted: (txt) =>
+                                      _triggerSearch(txt, immediate: true),
+                                  style: TextStyle(
+                                    color: MyTheme.dark_font_grey,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  decoration: InputDecoration(
+                                    filled: true,
+                                    fillColor: MyTheme.mainColor,
+                                    isDense: true,
+                                    hintText: searchHint,
+                                    hintStyle: const TextStyle(
+                                      fontSize: 13,
+                                      color: MyTheme.grey_153,
+                                    ),
+                                    prefixIcon: const Icon(
+                                      Icons.search_rounded,
+                                      size: 19,
+                                      color: MyTheme.font_grey,
+                                    ),
+                                    suffixIcon: IconButton(
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                        color: MyTheme.font_grey,
+                                      ),
+                                      onPressed: _closeSearch,
+                                    ),
+                                    contentPadding:
+                                        const EdgeInsetsDirectional.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderSide: BorderSide(
+                                        color: MyTheme.light_grey,
+                                        width: 1,
+                                      ),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderSide: const BorderSide(
+                                        color: MyTheme.accent_color,
+                                        width: 1.3,
+                                      ),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        )
+                      : Row(
+                          key: const ValueKey('title_bar'),
+                          children: [
+                            UsefulElements.backButton(context),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      categoryName.isNotEmpty
+                                          ? categoryName
+                                          : AppLocalizations.of(context)
+                                              .categories_ucf,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: MyTheme.dark_font_grey,
+                                      ),
+                                    ),
+                                  ),
+                                  if (!_isInitial && _totalData > 0) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: MyTheme.accent_color
+                                            .withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '$_totalData',
+                                        style: const TextStyle(
+                                          color: MyTheme.accent_color,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Material(
+                              color: MyTheme.mainColor,
+                              borderRadius: BorderRadius.circular(11),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(11),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    _showSearchBar = true;
+                                  });
+                                },
+                                child: SizedBox(
+                                  width: 38,
+                                  height: 38,
+                                  child: Icon(
+                                    Icons.search_rounded,
+                                    size: 20,
+                                    color: MyTheme.dark_font_grey,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        ),
+                ),
+              ),
             ),
-          ),
-          Spacer(),
-          SizedBox(
-            width: 20,
-            child: GestureDetector(
+            if (_subCategoryList.isNotEmpty) _buildSubCategoryStrip(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubCategoryStrip() {
+    return SizedBox(
+      height: 46,
+      child: ListView.separated(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 10),
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: _subCategoryList.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final sub = _subCategoryList[index];
+          return Material(
+            color: MyTheme.mainColor,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
               onTap: () {
-                _showSearchBar = true;
-                setState(() {});
+                HapticFeedback.selectionClick();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CategoryProducts(slug: sub.slug ?? ''),
+                  ),
+                );
               },
-              child: Image.asset('assets/search.png'),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: MyTheme.light_grey, width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      sub.name ?? '',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: MyTheme.dark_font_grey,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: MyTheme.accent_color,
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 
-  Container buildAppBarSearchOption(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 18),
-      width: DeviceInfo(context).width,
-      height: 40,
-      child: TextField(
-        controller: _searchController,
-        onTap: () {},
-        onChanged: (txt) {
-          _searchKey = txt;
-          reset();
-          fetchData();
-        },
-        onSubmitted: (txt) {
-          _searchKey = txt;
-          reset();
-          fetchData();
-        },
-        autofocus: false,
-        decoration: InputDecoration(
-          suffixIcon: IconButton(
-            onPressed: () {
-              _showSearchBar = false;
-              setState(() {});
-            },
-            icon: Icon(Icons.clear, color: MyTheme.grey_153),
-          ),
-          filled: true,
-          fillColor: MyTheme.white.withOpacity(0.6),
-          hintText: "${AppLocalizations.of(context).search_products_from} : "
-              "", //widget.category_name!
-          hintStyle: TextStyle(fontSize: 14.0, color: MyTheme.font_grey),
-          enabledBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: MyTheme.noColor, width: 0.0),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: MyTheme.noColor, width: 0.0),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          contentPadding: EdgeInsets.all(8.0),
-        ),
-      ),
-    );
-  }
-
-  ListView buildSubCategory() {
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(20, 0, 0, 0),
-      scrollDirection: Axis.horizontal,
-      shrinkWrap: true,
-      itemBuilder: (context, index) {
-        Color containerColor;
-        if (index == 0) {
-          containerColor = Color(0xffE52C04); // First container
-        } else if (index == 1) {
-          containerColor = Color(0xffF5931B); // Second container
-        } else {
-          containerColor = Color(0xffE9EAEB); // Other containers
-        }
-
-        Color textColor;
-        if (index == 0 || index == 1) {
-          textColor = Colors.white; // First and second container text color
-        } else {
-          textColor = MyTheme.font_grey; // Default text color for other containers
-        }
-
-        return InkWell(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) {
-                  return CategoryProducts(slug: _subCategoryList[index].slug!);
-                },
-              ),
-            );
-          },
-          child: Container(
-            height: _subCategoryList.isEmpty ? 0 : 30,
-            width: _subCategoryList.isEmpty ? 0 : 99,
-            alignment: Alignment.center,
-            padding: EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: containerColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              _subCategoryList[index].name!,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: textColor,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        );
-      },
-      separatorBuilder: (context, index) {
-        return SizedBox(width: 10);
-      },
-      itemCount: _subCategoryList.length,
-    );
-  }
-
-  buildProductList() {
+  Widget _buildProductList(BuildContext context, bool isRtl) {
     if (_isInitial && _productList.isEmpty) {
       return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 10, bottom: 96),
         child: ShimmerHelper().buildProductGridShimmer(
           scontroller: _scrollController,
         ),
       );
-    } else if (_productList.isNotEmpty) {
+    }
+
+    if (_hasError && _productList.isEmpty) {
       return RefreshIndicator(
         color: MyTheme.accent_color,
-        backgroundColor: Colors.white,
-        displacement: 0,
+        backgroundColor: MyTheme.white,
         onRefresh: _onRefresh,
         child: SingleChildScrollView(
-          controller: _xcrollController,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          child: MasonryGridView.count(
-            crossAxisCount: 2,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 14,
-            itemCount: _productList.length,
-            shrinkWrap: true,
-            padding: EdgeInsets.only(
-              top: 10.0,
-              bottom: 10,
-              left: 18,
-              right: 18,
-            ),
-            physics: NeverScrollableScrollPhysics(),
-            itemBuilder: (context, index) {
-              // 3
-              return ProductCard(
-                id: _productList[index].id,
-                slug: _productList[index].slug,
-                image: _productList[index].thumbnail_image,
-                name: _productList[index].name,
-                main_price: _productList[index].main_price,
-                stroked_price: _productList[index].stroked_price,
-                discount: _productList[index].discount,
-                is_wholesale: _productList[index].isWholesale,
-                has_discount: _productList[index].has_discount,
-              );
-            },
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+          child: CheckoutStateCard(
+            icon: Icons.wifi_off_rounded,
+            title: AppLocalizations.of(context).network_error,
+            isError: true,
+            actionLabel: isRtl ? 'إعادة المحاولة' : 'Try Again',
+            onAction: _onRefresh,
           ),
         ),
       );
-    } else if (_totalData == 0) {
-      return Center(
-        child: Text(AppLocalizations.of(context).no_data_is_available),
-      );
-    } else {
-      return Container();
     }
+
+    if (_productList.isEmpty) {
+      final bool hasSearch = _searchKey.isNotEmpty;
+      return RefreshIndicator(
+        color: MyTheme.accent_color,
+        backgroundColor: MyTheme.white,
+        onRefresh: _onRefresh,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+          child: CheckoutStateCard(
+            icon: hasSearch
+                ? Icons.search_off_rounded
+                : Icons.inventory_2_outlined,
+            title: AppLocalizations.of(context).no_data_is_available,
+            actionLabel: hasSearch
+                ? (isRtl ? 'مسح البحث' : 'Clear Search')
+                : null,
+            onAction: hasSearch ? _closeSearch : null,
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: MyTheme.accent_color,
+      backgroundColor: MyTheme.white,
+      displacement: 12,
+      onRefresh: _onRefresh,
+      child: MasonryGridView.count(
+        controller: _xcrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        itemCount: _productList.length,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        itemBuilder: (context, index) {
+          final product = _productList[index];
+          return Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: MyTheme.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: MyTheme.light_grey, width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.045),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ProductCard(
+              id: product.id,
+              slug: product.slug,
+              image: product.thumbnail_image,
+              name: product.name,
+              main_price: product.main_price,
+              stroked_price: product.stroked_price,
+              discount: product.discount,
+              is_wholesale: product.isWholesale,
+              has_discount: product.has_discount,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildFloatingPaginationPill(BuildContext context) {
+    if (!_isFetchingMore) return const SizedBox.shrink();
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            decoration: BoxDecoration(
+              color: MyTheme.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: MyTheme.light_grey, width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.1),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: MyTheme.accent_color,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  AppLocalizations.of(context).loading_more_products_ucf,
+                  style: TextStyle(
+                    color: MyTheme.dark_font_grey,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

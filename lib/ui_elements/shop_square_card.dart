@@ -27,77 +27,113 @@ class ShopSquareCard extends StatefulWidget {
 class _ShopSquareCardState extends State<ShopSquareCard> {
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => SellerDetails(slug: widget.shopSlug),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: MyTheme.light_grey, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.045),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
-        );
-      },
-      child: Container(
-        decoration: BoxDecoration(),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Container(height: 165, width: 170, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)), padding: EdgeInsets.all(35), child: _buildImage()),
-            Column(
-              // mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                SizedBox(
-                  height: 5,
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => SellerDetails(slug: widget.shopSlug),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: Center(
+                    child: Container(
+                      width: 82,
+                      height: 82,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: MyTheme.mainColor.withOpacity(0.6),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: MyTheme.light_grey, width: 1),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: _buildImage(),
+                      ),
+                    ),
+                  ),
                 ),
+                const SizedBox(height: 10),
                 _buildName(),
-                SizedBox(
-                  height: 5,
-                ),
+                const SizedBox(height: 6),
                 _buildRating(),
-                SizedBox(
-                  height: 8,
-                ),
+                const SizedBox(height: 10),
                 _buildVisitStoreButton(),
-                SizedBox(
-                  height: 2,
-                )
               ],
-            )
-          ],
+            ),
+          ),
         ),
       ),
     );
   }
 
+  bool _hasValidImageUrl(String? url) {
+    final trimmed = (url ?? '').trim();
+    if (trimmed.isEmpty) return false;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return false;
+    }
+    final normalized = trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+    if (normalized.endsWith('/public')) return false;
+    return Uri.tryParse(trimmed) != null;
+  }
+
   Widget _buildImage() {
-    return SizedBox(
-      width: double.infinity,
-      height: 100,
-      child: Center(
-        child: ClipRRect(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-          child: FadeInImage.assetNetwork(
-            placeholder: 'assets/placeholder.png',
-            image: widget.image ?? 'assets/placeholder.png',
-            fit: BoxFit.cover,
-          ),
-        ),
+    if (!_hasValidImageUrl(widget.image)) {
+      return Image.asset(
+        'assets/placeholder.png',
+        fit: BoxFit.contain,
+      );
+    }
+    return FadeInImage.assetNetwork(
+      placeholder: 'assets/placeholder.png',
+      image: widget.image!.trim(),
+      fit: BoxFit.contain,
+      imageErrorBuilder: (_, __, ___) => Image.asset(
+        'assets/placeholder.png',
+        fit: BoxFit.contain,
       ),
     );
   }
 
   Widget _buildName() {
     return Text(
-      widget.name ?? 'No name',
-      textAlign: TextAlign.left,
+      widget.name ?? '',
+      textAlign: TextAlign.center,
       overflow: TextOverflow.ellipsis,
       maxLines: 2,
       style: TextStyle(
         color: MyTheme.dark_font_grey,
-        fontSize: 13,
-        height: 1.6,
-        fontWeight: FontWeight.bold,
+        fontSize: 13.5,
+        height: 1.3,
+        fontWeight: FontWeight.w700,
       ),
     );
   }
@@ -110,11 +146,11 @@ class _ShopSquareCardState extends State<ShopSquareCard> {
         initialRating: widget.stars ?? 0.0,
         maxRating: 5,
         direction: Axis.horizontal,
-        itemSize: 15.0,
+        itemSize: 14.0,
         itemCount: 5,
         ratingWidget: RatingWidget(
           full: const Icon(Icons.star, color: Colors.amber),
-          half: const Icon(Icons.star_half),
+          half: const Icon(Icons.star_half, color: Colors.amber),
           empty: const Icon(Icons.star, color: Color.fromRGBO(224, 224, 225, 1)),
         ),
         onRatingUpdate: (newValue) {},
@@ -124,20 +160,23 @@ class _ShopSquareCardState extends State<ShopSquareCard> {
 
   Widget _buildVisitStoreButton() {
     return Container(
-      height: 23,
-      width: 103,
+      height: 32,
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         border: Border.all(color: Colors.amber),
         color: MyTheme.amber,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         AppLocalizations.of(context).visit_store_ucf,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 10,
+          fontSize: 11.5,
           color: Colors.amber.shade700,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

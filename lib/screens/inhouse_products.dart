@@ -4,11 +4,13 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/product_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/product_card.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class InhouseProducts extends StatefulWidget {
   const InhouseProducts({super.key});
@@ -17,7 +19,7 @@ class InhouseProducts extends StatefulWidget {
   State<InhouseProducts> createState() => _InhouseProductsState();
 }
 
-class _InhouseProductsState extends State<InhouseProducts> {
+class _InhouseProductsState extends State<InhouseProducts> with SafeSetStateMixin<InhouseProducts>{
   final ScrollController _scrollController = ScrollController();
   final ScrollController _xcrollController = ScrollController();
 
@@ -118,7 +120,7 @@ class _InhouseProductsState extends State<InhouseProducts> {
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: Text(

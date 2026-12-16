@@ -1,13 +1,9 @@
-import 'dart:convert';
-
-import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/checkout_step_indicator.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/enum_classes.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/fade_network_image.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/whatsapp_floating_button.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/delivery_info_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
@@ -17,859 +13,958 @@ import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/shipping_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/checkout/checkout.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class ShippingInfo extends StatefulWidget {
   final String? guestCheckOutShippingAddress;
 
-  ShippingInfo({
-    Key? key,
+  const ShippingInfo({
+    super.key,
     this.guestCheckOutShippingAddress,
-  }) : super(key: key);
+  });
 
   @override
-  _ShippingInfoState createState() => _ShippingInfoState();
+  State<ShippingInfo> createState() => _ShippingInfoState();
 }
 
-class _ShippingInfoState extends State<ShippingInfo> {
-  ScrollController _mainScrollController = ScrollController();
-  List<SellerWithShipping> _sellerWiseShippingOption = [];
+class _ShippingInfoState extends State<ShippingInfo> with SafeSetStateMixin<ShippingInfo>{
+  final ScrollController _mainScrollController = ScrollController();
+  final List<SellerWithShipping> _sellerWiseShippingOption = [];
   List<DeliveryInfoResponse> _deliveryInfoList = [];
-  String? _shipping_cost_string = ". . .";
-  // Boolean variables
+
+  String? _shippingCostString = '. . .';
   bool _isFetchDeliveryInfo = false;
-  //double variables
-  double mWidth = 0;
-  double mHeight = 0;
+  bool _hasError = false;
+  bool _isCostLoading = false;
+  bool _isProceeding = false;
 
-  fetchAll() {
-    getDeliveryInfo();
-  }
-
-  // getDeliveryInfo() async {
-  //   _deliveryInfoList = await (ShippingRepository().getDeliveryInfo());
-  //   _isFetchDeliveryInfo = true;
-
-  //   _deliveryInfoList.forEach((element) {
-  //     var shippingOption = carrier_base_shipping.$
-  //         ? ShippingOption.Carrier
-  //         : ShippingOption.HomeDelivery;
-  //     int? shippingId;
-  //     if (carrier_base_shipping.$ &&
-  //         element.carriers!.data!.isNotEmpty &&
-  //         !(element.cartItems
-  //                 ?.every((element2) => element2.isDigital ?? false) ??
-  //             false)) {
-  //       shippingId = element.carriers!.data!.first.id;
-  //     }
-  //     print("carrier_base_shipping.${carrier_base_shipping.$}");
-
-  //     _sellerWiseShippingOption.add(
-  //         new SellerWithShipping(element.ownerId, shippingOption, shippingId));
-  //   });
-  //   getSetShippingCost();
-  //   setState(() {});
-  // }
-  getDeliveryInfo() async {
-    // Pass the guest address to the repository method
-    _deliveryInfoList = await (ShippingRepository().getDeliveryInfo(guestAddress: widget.guestCheckOutShippingAddress));
-    _isFetchDeliveryInfo = true;
-
-    _deliveryInfoList.forEach((element) {
-      var shippingOption = carrier_base_shipping.$ ? ShippingOption.Carrier : ShippingOption.HomeDelivery;
-      int? shippingId;
-      if (carrier_base_shipping.$ && element.carriers!.data!.isNotEmpty && !(element.cartItems?.every((element2) => element2.isDigital ?? false) ?? false)) {
-        shippingId = element.carriers!.data!.first.id;
-      }
-      print("carrier_base_shipping.${carrier_base_shipping.$}");
-
-      _sellerWiseShippingOption.add(new SellerWithShipping(element.ownerId, shippingOption, shippingId));
-    });
-    getSetShippingCost();
-    setState(() {});
-  }
-
-  getSetShippingCost() async {
-    var shippingCostResponse;
-    shippingCostResponse = await AddressRepository().getShippingCostResponse(shipping_type: _sellerWiseShippingOption);
-
-    if (shippingCostResponse.result == true && shippingCostResponse.value_string != null) {
-      _shipping_cost_string = shippingCostResponse.value_string;
-    } else {
-      _shipping_cost_string = "0.0";
-    }
-    print("DEBUG ==> Shipping Cost is: $_shipping_cost_string");
-    setState(() {});
-  }
-
-  resetData() {
-    clearData();
+  @override
+  void initState() {
+    super.initState();
     fetchAll();
   }
 
-  clearData() {
+  @override
+  void dispose() {
+    _mainScrollController.dispose();
+    super.dispose();
+  }
+
+  void _syncWhatsAppOffset() {
+    if (WhatsAppFloatingButton.extraBottomOffsetNotifier.value == 0.0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      WhatsAppFloatingButton.extraBottomOffsetNotifier.value = 0.0;
+    });
+  }
+
+  Future<void> fetchAll() async {
+    await getDeliveryInfo();
+  }
+
+  Future<void> getDeliveryInfo() async {
+    try {
+      final response = await ShippingRepository().getDeliveryInfo(
+        guestAddress: widget.guestCheckOutShippingAddress,
+      );
+      if (!mounted) return;
+
+      _deliveryInfoList = response;
+      _sellerWiseShippingOption.clear();
+
+      for (final element in _deliveryInfoList) {
+        final ShippingOption shippingOption = carrier_base_shipping.$
+            ? ShippingOption.Carrier
+            : ShippingOption.HomeDelivery;
+
+        final bool isAllDigital = element.cartItems != null &&
+            element.cartItems!.isNotEmpty &&
+            element.cartItems!.every((item) => item.isDigital ?? false);
+
+        int? shippingId;
+        final carriers = element.carriers?.data;
+        if (carrier_base_shipping.$ &&
+            carriers != null &&
+            carriers.isNotEmpty &&
+            !isAllDigital) {
+          shippingId = carriers.first.id;
+        }
+
+        _sellerWiseShippingOption.add(
+          SellerWithShipping(
+            element.ownerId,
+            shippingOption,
+            shippingId,
+            isAllDigital: isAllDigital,
+          ),
+        );
+      }
+
+      setState(() {
+        _hasError = false;
+        _isFetchDeliveryInfo = true;
+      });
+
+      if (_deliveryInfoList.isNotEmpty) {
+        await getSetShippingCost();
+      } else {
+        setState(() {
+          _shippingCostString = '0.0';
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _hasError = true;
+        _isFetchDeliveryInfo = true;
+      });
+    }
+  }
+
+  Future<void> getSetShippingCost() async {
+    if (mounted) {
+      setState(() {
+        _isCostLoading = true;
+      });
+    }
+    try {
+      final shippingCostResponse = await AddressRepository()
+          .getShippingCostResponse(shipping_type: _sellerWiseShippingOption);
+      if (!mounted) return;
+
+      setState(() {
+        if (shippingCostResponse.result == true &&
+            shippingCostResponse.value_string != null) {
+          _shippingCostString = shippingCostResponse.value_string;
+        } else {
+          _shippingCostString = '0.0';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _shippingCostString ??= '0.0';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCostLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> resetData() async {
+    clearData();
+    await fetchAll();
+  }
+
+  void clearData() {
     _deliveryInfoList.clear();
     _sellerWiseShippingOption.clear();
-    _shipping_cost_string = ". . .";
-    _shipping_cost_string = ". . .";
+    _shippingCostString = '. . .';
     _isFetchDeliveryInfo = false;
-    setState(() {});
+    _hasError = false;
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _onRefresh() async {
     clearData();
-    if (is_logged_in.$ == true) {
-      fetchAll();
+    await fetchAll();
+  }
+
+  void onPopped(dynamic value) {
+    resetData();
+  }
+
+  void afterAddingAnAddress() {
+    resetData();
+  }
+
+  void changeShippingOption(ShippingOption option, int index) {
+    if (index < 0 ||
+        index >= _deliveryInfoList.length ||
+        index >= _sellerWiseShippingOption.length) {
+      return;
     }
-  }
 
-  onPopped(value) async {
-    resetData();
-  }
+    final sellerInfo = _deliveryInfoList[index];
+    final current = _sellerWiseShippingOption[index];
 
-  afterAddingAnAddress() {
-    resetData();
-  }
+    if (option == ShippingOption.PickUpPoint) {
+      final pickupPoints = sellerInfo.pickupPoints;
+      if (pickupPoints != null && pickupPoints.isNotEmpty) {
+        current.shippingId = pickupPoints.first.id;
+      } else {
+        current.shippingId = 0;
+      }
+    } else if (option == ShippingOption.Carrier) {
+      final carriers = sellerInfo.carriers?.data;
+      if (carriers != null && carriers.isNotEmpty) {
+        current.shippingId = carriers.first.id;
+      } else {
+        current.shippingId = 0;
+      }
+    } else {
+      current.shippingId = 0;
+    }
 
-  onPickUpPointSwitch() async {
-    _shipping_cost_string = ". . .";
+    current.shippingOption = option;
     setState(() {});
-  }
-
-  changeShippingOption(ShippingOption option, index) {
-    if (option.index == 1) {
-      if (_deliveryInfoList.first.pickupPoints!.isNotEmpty) {
-        _sellerWiseShippingOption[index].shippingId = _deliveryInfoList.first.pickupPoints!.first.id;
-      } else {
-        _sellerWiseShippingOption[index].shippingId = 0;
-      }
-    }
-    if (option.index == 2) {
-      if (_deliveryInfoList.first.carriers!.data!.isNotEmpty) {
-        _sellerWiseShippingOption[index].shippingId = _deliveryInfoList.first.carriers!.data!.first.id;
-      } else {
-        _sellerWiseShippingOption[index].shippingId = 0;
-      }
-    }
-    _sellerWiseShippingOption[index].shippingOption = option;
     getSetShippingCost();
-
-    setState(() {});
   }
 
-  onPressProceed(context) async {
-    var shippingCostResponse;
+  Future<void> onPressProceed(BuildContext context) async {
+    if (_isProceeding) return;
 
-    var _sellerWiseShippingOptionErrors = _sellerWiseShippingOption.where((element) {
-      print(element.shippingId);
-      if ((element.shippingId == 0 || element.shippingId == null) && !element.isAllDigital) {
-        return true;
-      }
-      return false;
+    final shippingErrors = _sellerWiseShippingOption.where((element) {
+      return (element.shippingId == 0 || element.shippingId == null) &&
+          !element.isAllDigital;
     });
 
-    print(_sellerWiseShippingOptionErrors.length);
-    print(jsonEncode(_sellerWiseShippingOption));
-
-    if (_sellerWiseShippingOptionErrors.isNotEmpty && carrier_base_shipping.$) {
+    if (shippingErrors.isNotEmpty && carrier_base_shipping.$) {
       ToastComponent.showDialog(
         LangText(context).local.please_choose_valid_info,
       );
       return;
     }
 
-    shippingCostResponse = await AddressRepository().getShippingCostResponse(shipping_type: _sellerWiseShippingOption);
-
-    if (shippingCostResponse.result == false) {
-      ToastComponent.showDialog(
-        LangText(context).local.network_error,
-      );
-      return;
-    }
-
-    Navigator.push(context, MaterialPageRoute(builder: (context) {
-      return Checkout(
-        title: AppLocalizations.of(context).checkout_ucf,
-        paymentFor: PaymentFor.Order,
-        guestCheckOutShippingAddress: widget.guestCheckOutShippingAddress,
-      );
-    })).then((value) {
-      onPopped(value);
+    setState(() {
+      _isProceeding = true;
     });
+
+    try {
+      final shippingCostResponse = await AddressRepository()
+          .getShippingCostResponse(shipping_type: _sellerWiseShippingOption);
+
+      if (!context.mounted) return;
+
+      if (shippingCostResponse.result == false) {
+        ToastComponent.showDialog(
+          LangText(context).local.network_error,
+        );
+        return;
+      }
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => Checkout(
+            title: AppLocalizations.of(context).checkout_ucf,
+            paymentFor: PaymentFor.Order,
+            guestCheckOutShippingAddress: widget.guestCheckOutShippingAddress,
+          ),
+        ),
+      ).then((value) {
+        if (mounted) {
+          onPopped(value);
+        }
+      });
+    } catch (_) {
+      if (context.mounted) {
+        ToastComponent.showDialog(
+          LangText(context).local.network_error,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isProceeding = false;
+        });
+      }
+    }
   }
 
-  @override
-  void initState() {
-    // TODO: implement initState
-    super.initState();
-
-    // if (is_logged_in.$ == true) {
-    fetchAll();
-    // }
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-    _mainScrollController.dispose();
+  String _formatCurrency(String? rawValue) {
+    final value = rawValue ?? '. . .';
+    final currency = SystemConfig.systemCurrency;
+    if (currency != null && currency.code != null && currency.symbol != null) {
+      return value.replaceAll(currency.code!, currency.symbol!);
+    }
+    return value;
   }
 
   @override
   Widget build(BuildContext context) {
-    mHeight = MediaQuery.of(context).size.height;
-    mWidth = MediaQuery.of(context).size.width;
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      _syncWhatsAppOffset();
+    }
+
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final bool canProceed =
+        _isFetchDeliveryInfo && !_hasError && _deliveryInfoList.isNotEmpty;
+
     return Directionality(
-      textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(appBar: customAppBar(context) as PreferredSizeWidget?, bottomNavigationBar: buildBottomAppBar(context), body: buildBody(context)),
-    );
-  }
-
-  RefreshIndicator buildBody(BuildContext context) {
-    return RefreshIndicator(
-      color: MyTheme.accent_color,
-      backgroundColor: Colors.white,
-      onRefresh: _onRefresh,
-      displacement: 0,
-      child: Container(
-        child: buildBodyChildren(context),
-      ),
-    );
-  }
-
-  Widget buildBodyChildren(BuildContext context) {
-    return buildCartSellerList();
-  }
-
-  Widget buildShippingListBody(sellerIndex) {
-    return _sellerWiseShippingOption[sellerIndex].shippingOption != ShippingOption.PickUpPoint ? buildHomeDeliveryORCarrier(sellerIndex) : buildPickupPoint(sellerIndex);
-  }
-
-  AppBar buildAppBar(BuildContext context) {
-    return AppBar(
-      backgroundColor: Colors.white,
-      centerTitle: true,
-      leading: Builder(
-        builder: (context) => IconButton(
-          icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      title: Text(
-        "${AppLocalizations.of(context).shipping_cost_ucf} $_shipping_cost_string",
-        style: TextStyle(fontSize: 16, color: MyTheme.accent_color),
-      ),
-      elevation: 0.0,
-      titleSpacing: 0,
-    );
-  }
-
-  buildHomeDeliveryORCarrier(sellerArrayIndex) {
-    if (carrier_base_shipping.$) {
-      return buildCarrierSection(sellerArrayIndex);
-    } else {
-      return Container();
-    }
-  }
-
-  Container buildLoginWarning() {
-    return Container(
-        height: 100,
-        child: Center(
-            child: Text(
-          LangText(context).local.you_need_to_log_in,
-          style: TextStyle(color: MyTheme.font_grey),
-        )));
-  }
-
-  Widget buildPickupPoint(sellerArrayIndex) {
-    // if (is_logged_in.$ == false) {
-    //   return buildLoginWarning();
-    // } else
-    if (_isFetchDeliveryInfo && _deliveryInfoList.length == 0) {
-      return buildCarrierShimmer();
-    } else if (_deliveryInfoList[sellerArrayIndex].pickupPoints!.length > 0) {
-      return ListView.separated(
-        separatorBuilder: (context, index) => SizedBox(
-          height: 14,
-        ),
-        itemCount: _deliveryInfoList[sellerArrayIndex].pickupPoints!.length,
-        scrollDirection: Axis.vertical,
-        physics: NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        itemBuilder: (context, index) {
-          return buildPickupPointItemCard(index, sellerArrayIndex);
-        },
-      );
-    } else if (_isFetchDeliveryInfo && _deliveryInfoList[sellerArrayIndex].pickupPoints!.length == 0) {
-      return Container(
-        height: 100,
-        child: Center(
-          child: Text(
-            AppLocalizations.of(context).pickup_point_is_unavailable_ucf,
-            style: TextStyle(color: MyTheme.font_grey),
-          ),
-        ),
-      );
-    }
-    return SizedBox.shrink();
-  }
-
-  GestureDetector buildPickupPointItemCard(pickupPointIndex, sellerArrayIndex) {
-    return GestureDetector(
-      onTap: () {
-        if (_sellerWiseShippingOption[sellerArrayIndex].shippingId != _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex].id) {
-          _sellerWiseShippingOption[sellerArrayIndex].shippingId = _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex].id;
-        }
-        setState(() {});
-        getSetShippingCost();
-      },
-      child: Container(
-        decoration: BoxDecorations.buildBoxDecoration_1(radius: 8)
-            .copyWith(border: _sellerWiseShippingOption[sellerArrayIndex].shippingId == _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex].id ? Border.all(color: MyTheme.accent_color, width: 1.0) : Border.all(color: MyTheme.light_grey, width: 1.0)),
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: buildPickUpPointInfoItemChildren(pickupPointIndex, sellerArrayIndex),
-        ),
-      ),
-    );
-  }
-
-  Column buildPickUpPointInfoItemChildren(pickupPointIndex, sellerArrayIndex) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8.0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 75,
-                child: Text(
-                  AppLocalizations.of(context).address_ucf,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: MyTheme.dark_font_grey,
-                  ),
-                ),
-              ),
-              Container(
-                width: 175,
-                child: Text(
-                  _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex].name!,
-                  maxLines: 2,
-                  style: TextStyle(fontSize: 13, color: MyTheme.dark_grey, fontWeight: FontWeight.w600),
-                ),
-              ),
-              Spacer(),
-              buildShippingSelectMarkContainer(_sellerWiseShippingOption[sellerArrayIndex].shippingId == _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex].id)
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8.0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 75,
-                child: Text(
-                  AppLocalizations.of(context).phone_ucf,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: MyTheme.dark_font_grey,
-                  ),
-                ),
-              ),
-              Container(
-                width: 200,
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex].phone!,
-                    maxLines: 2,
-                    style: TextStyle(fontSize: 13, color: MyTheme.dark_grey, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget buildCarrierSection(sellerArrayIndex) {
-    // if (is_logged_in.$ == false) {
-    //   return buildLoginWarning();
-    // } else
-    if (!_isFetchDeliveryInfo) {
-      return buildCarrierShimmer();
-    } else if (_deliveryInfoList[sellerArrayIndex].carriers!.data!.length > 0) {
-      return Container(child: buildCarrierListView(sellerArrayIndex));
-    } else {
-      return buildCarrierNoData();
-    }
-  }
-
-  Container buildCarrierNoData() {
-    return Container(
-      height: 100,
-      child: Center(
-        child: Text(
-          AppLocalizations.of(context).carrier_points_is_unavailable_ucf,
-          style: TextStyle(color: MyTheme.font_grey),
-        ),
-      ),
-    );
-  }
-
-  Widget buildCarrierListView(sellerArrayIndex) {
-    return ListView.separated(
-      itemCount: _deliveryInfoList[sellerArrayIndex].carriers!.data!.length,
-      scrollDirection: Axis.vertical,
-      separatorBuilder: (context, index) {
-        return SizedBox(
-          height: 14,
-        );
-      },
-      physics: NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      itemBuilder: (context, index) {
-        // if (_sellerWiseShippingOption[sellerArrayIndex].shippingId == 0) {
-        //   _sellerWiseShippingOption[sellerArrayIndex].shippingId = _deliveryInfoList[sellerArrayIndex].carriers.data[index].id;
-        //   setState(() {});
-        // }
-        return buildCarrierItemCard(index, sellerArrayIndex);
-      },
-    );
-  }
-
-  Widget buildCarrierShimmer() {
-    return ShimmerHelper().buildListShimmer(item_count: 2, item_height: 50.0);
-  }
-
-  GestureDetector buildCarrierItemCard(carrierIndex, sellerArrayIndex) {
-    return GestureDetector(
-      onTap: () {
-        if (_sellerWiseShippingOption[sellerArrayIndex].shippingId != _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].id) {
-          _sellerWiseShippingOption[sellerArrayIndex].shippingId = _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].id;
-          setState(() {});
-          getSetShippingCost();
-        }
-      },
-      child: Container(
-        decoration: BoxDecorations.buildBoxDecoration_1(radius: 8)
-            .copyWith(border: _sellerWiseShippingOption[sellerArrayIndex].shippingId == _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].id ? Border.all(color: MyTheme.accent_color, width: 1.0) : Border.all(color: MyTheme.light_grey, width: 1.0)),
-        child: buildCarrierInfoItemChildren(carrierIndex, sellerArrayIndex),
-      ),
-    );
-  }
-
-  Widget buildCarrierInfoItemChildren(carrierIndex, sellerArrayIndex) {
-    return Stack(
-      children: [
-        Container(
-          width: DeviceInfo(context).width! / 1.3,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              MyImage.imageNetworkPlaceholder(height: 75.0, width: 75.0, radius: BorderRadius.only(topLeft: Radius.circular(6), bottomLeft: Radius.circular(6)), url: _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].logo),
-              Padding(
-                padding: const EdgeInsets.only(left: 10.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: DeviceInfo(context).width! / 3,
-                      child: Text(
-                        _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].name!,
-                        maxLines: 2,
-                        style: TextStyle(fontSize: 13, color: MyTheme.dark_font_grey, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    Container(
-                      padding: EdgeInsets.only(top: 10),
-                      child: Text(
-                        _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].transitTime.toString() + " " + LangText(context).local.day_ucf,
-                        maxLines: 2,
-                        style: TextStyle(fontSize: 13, color: MyTheme.dark_font_grey, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Spacer(),
-              Container(
-                child: Text(
-                  _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].transitPrice.toString(),
-                  maxLines: 2,
-                  style: TextStyle(fontSize: 13, color: MyTheme.dark_font_grey, fontWeight: FontWeight.w600),
-                ),
-              ),
-              SizedBox(
-                width: 16,
-              )
-            ],
-          ),
-        ),
-        Positioned(
-          right: 16,
-          top: 10,
-          child: buildShippingSelectMarkContainer(_sellerWiseShippingOption[sellerArrayIndex].shippingId == _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex].id),
-        )
-      ],
-    );
-  }
-
-  Container buildShippingSelectMarkContainer(bool check) {
-    return check
-        ? Container(
-            height: 16,
-            width: 16,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16.0), color: Colors.green),
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Icon(Icons.check, color: Colors.white, size: 10),
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: MyTheme.mainColor,
+        appBar: AppBar(
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          backgroundColor: MyTheme.white,
+          centerTitle: true,
+          automaticallyImplyLeading: false,
+          leading: UsefulElements.backButton(context),
+          title: Text(
+            LangText(context).local.shipping_info,
+            style: TextStyle(
+              fontSize: 16,
+              color: MyTheme.dark_font_grey,
+              fontWeight: FontWeight.w700,
             ),
-          )
-        : Container();
-  }
-
-  BottomAppBar buildBottomAppBar(BuildContext context) {
-    return BottomAppBar(
-      color: Colors.transparent,
-      child: Container(
-        height: 50,
-        child: Btn.minWidthFixHeight(
-          minWidth: MediaQuery.of(context).size.width,
-          height: 50,
-          color: MyTheme.accent_color,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(0.0),
           ),
-          child: Text(
-            AppLocalizations.of(context).proceed_to_checkout,
-            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          onPressed: () {
-            onPressProceed(context);
-          },
+        ),
+        bottomNavigationBar: CheckoutBottomActionBar(
+          summaryLabel: AppLocalizations.of(context).shipping_cost_ucf,
+          summaryValue: _formatCurrency(_shippingCostString),
+          isSummaryLoading: _isCostLoading || !_isFetchDeliveryInfo,
+          buttonLabel: AppLocalizations.of(context).proceed_to_checkout,
+          isLoading: _isProceeding,
+          enabled: canProceed,
+          onPressed: canProceed ? () => onPressProceed(context) : null,
+        ),
+        body: Column(
+          children: [
+            const CheckoutStepIndicator(currentStep: 1),
+            Expanded(
+              child: RefreshIndicator(
+                color: MyTheme.accent_color,
+                backgroundColor: MyTheme.white,
+                onRefresh: _onRefresh,
+                displacement: 12,
+                child: _buildCartSellerList(),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget customAppBar(BuildContext context) {
-    return AppBar(
-      elevation: 0,
-      backgroundColor: MyTheme.white,
-      automaticallyImplyLeading: false,
-      title: buildAppbarTitle(context),
-      leading: UsefulElements.backButton(context),
-    );
-  }
+  Widget _buildCartSellerList() {
+    if (!_isFetchDeliveryInfo) {
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        child: ShimmerHelper().buildListShimmer(
+          item_count: 3,
+          item_height: 150.0,
+        ),
+      );
+    }
 
-  Container buildAppbarTitle(BuildContext context) {
-    return Container(
-      width: MediaQuery.of(context).size.width - 40,
-      child: Text(
-        "${AppLocalizations.of(context).shipping_cost_ucf} ${SystemConfig.systemCurrency != null ? _shipping_cost_string!.replaceAll(SystemConfig.systemCurrency!.code!, SystemConfig.systemCurrency!.symbol!) : _shipping_cost_string}",
-        style: TextStyle(fontSize: 16, color: MyTheme.dark_font_grey, fontWeight: FontWeight.bold),
+    if (_hasError) {
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+        child: CheckoutStateCard(
+          icon: Icons.wifi_off_rounded,
+          title: LangText(context).local.network_error,
+          isError: true,
+          actionLabel:
+              (app_language_rtl.$ ?? true) ? 'إعادة المحاولة' : 'Try Again',
+          onAction: resetData,
+        ),
+      );
+    }
+
+    if (_deliveryInfoList.isEmpty) {
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+        child: CheckoutStateCard(
+          icon: Icons.shopping_cart_outlined,
+          title: AppLocalizations.of(context).cart_is_empty,
+        ),
+      );
+    }
+
+    return ListView.separated(
+      controller: _mainScrollController,
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
       ),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      itemCount: _deliveryInfoList.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 14),
+      itemBuilder: (context, index) => _buildSellerCard(index),
     );
   }
 
-  Container buildAppbarBackArrow() {
-    return Container(
-      width: 40,
-      child: UsefulElements.backButton(context),
-    );
-  }
+  Widget _buildSellerCard(int index) {
+    final seller = _deliveryInfoList[index];
+    final items = seller.cartItems ?? <CartItem>[];
+    final bool isAllDigital = items.isNotEmpty &&
+        items.every((element) => element.isDigital ?? false);
 
-  Widget buildChooseShippingOptions(BuildContext context, sellerIndex) {
     return Container(
-      color: MyTheme.white,
-      //MyTheme.light_grey,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          if (carrier_base_shipping.$) buildCarrierOption(context, sellerIndex) else buildAddressOption(context, sellerIndex),
-          SizedBox(
-            width: 14,
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: MyTheme.light_grey, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
-          if (pick_up_status.$) buildPickUpPointOption(context, sellerIndex),
+        ],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: MyTheme.accent_color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  Icons.storefront_outlined,
+                  size: 17,
+                  color: MyTheme.accent_color,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  seller.name ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: MyTheme.dark_font_grey,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: MyTheme.mainColor,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${items.length}',
+                  style: TextStyle(
+                    color: MyTheme.dark_font_grey,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(height: 1, color: MyTheme.light_grey),
+          const SizedBox(height: 10),
+          _buildSellerItemList(items),
+          if (!isAllDigital) ...[
+            const SizedBox(height: 14),
+            Container(height: 1, color: MyTheme.light_grey),
+            const SizedBox(height: 12),
+            Text(
+              LangText(context).local.choose_delivery_ucf,
+              style: TextStyle(
+                color: MyTheme.dark_font_grey,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _buildChooseShippingOptions(context, index),
+            _buildShippingListBody(index),
+          ],
         ],
       ),
     );
   }
 
-  Widget buildPickUpPointOption(BuildContext context, sellerIndex) {
-    return Btn.basic(
-      color: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.PickUpPoint ? MyTheme.accent_color : MyTheme.accent_color.withOpacity(0.1),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: MyTheme.accent_color)),
-      padding: EdgeInsets.only(right: 14),
-      onPressed: () {
-        setState(() {
-          changeShippingOption(ShippingOption.PickUpPoint, sellerIndex);
-        });
-      },
-      child: Container(
-        alignment: Alignment.center,
-        height: 30,
-        //width: (mWidth / 4) - 1,
-        child: Row(
-          children: [
-            Radio(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                fillColor: WidgetStateProperty.resolveWith((states) {
-                  if (!states.contains(WidgetState.selected)) {
-                    return MyTheme.accent_color;
-                  }
-                  return MyTheme.white;
-                }),
-                value: ShippingOption.PickUpPoint,
-                groupValue: _sellerWiseShippingOption[sellerIndex].shippingOption,
-                onChanged: (dynamic newOption) {
-                  changeShippingOption(newOption, sellerIndex);
-                }),
-            //SizedBox(width: 10,),
-            Text(
-              AppLocalizations.of(context).pickup_point_ucf,
-              style: TextStyle(
-                  fontSize: 12, color: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.PickUpPoint ? MyTheme.white : MyTheme.accent_color, fontWeight: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.PickUpPoint ? FontWeight.w700 : FontWeight.normal),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildSellerItemList(List<CartItem> items) {
+    return ListView.separated(
+      itemCount: items.length,
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, itemIndex) {
+        final item = items[itemIndex];
+        final String? imageUrl = item.productThumbnailImage;
+        final bool validImage = isValidCheckoutImageUrl(imageUrl);
 
-  Widget buildAddressOption(BuildContext context, sellerIndex) {
-    return Btn.basic(
-      color: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.HomeDelivery ? MyTheme.accent_color : MyTheme.accent_color.withOpacity(0.1),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: MyTheme.accent_color)),
-      padding: EdgeInsets.only(right: 14, left: 14),
-      onPressed: () {
-        changeShippingOption(ShippingOption.HomeDelivery, sellerIndex);
-      },
-      child: Container(
-        height: 30,
-        // width: (mWidth / 4) - 1,
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: Radio(
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  fillColor: WidgetStateProperty.resolveWith((states) {
-                    if (!states.contains(WidgetState.selected)) {
-                      return MyTheme.accent_color;
-                    }
-                    return MyTheme.white;
-                  }),
-                  value: ShippingOption.HomeDelivery,
-                  groupValue: _sellerWiseShippingOption[sellerIndex].shippingOption,
-                  onChanged: (dynamic newOption) {
-                    changeShippingOption(newOption, sellerIndex);
-                  }),
-            ),
-            Text(
-              AppLocalizations.of(context).home_delivery_ucf,
-              style: TextStyle(
-                  fontSize: 12, color: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.HomeDelivery ? MyTheme.white : MyTheme.accent_color, fontWeight: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.HomeDelivery ? FontWeight.w700 : FontWeight.normal),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget buildCarrierOption(BuildContext context, sellerIndex) {
-    return Btn.basic(
-      color: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.Carrier ? MyTheme.accent_color : MyTheme.accent_color.withOpacity(0.1),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: MyTheme.accent_color)),
-      padding: EdgeInsets.only(right: 14),
-      onPressed: () {
-        changeShippingOption(ShippingOption.Carrier, sellerIndex);
-      },
-      child: Container(
-        height: 30,
-        // width: (mWidth / 4) - 1,
-        alignment: Alignment.center,
-        child: Row(
-          children: [
-            Radio(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                fillColor: WidgetStateProperty.resolveWith((states) {
-                  if (!states.contains(WidgetState.selected)) {
-                    return MyTheme.accent_color;
-                  }
-                  return MyTheme.white;
-                }),
-                value: ShippingOption.Carrier,
-                groupValue: _sellerWiseShippingOption[sellerIndex].shippingOption,
-                onChanged: (dynamic newOption) {
-                  changeShippingOption(newOption, sellerIndex);
-                }),
-            Text(
-              AppLocalizations.of(context).carrier_ucf,
-              style:
-                  TextStyle(fontSize: 12, color: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.Carrier ? MyTheme.white : MyTheme.accent_color, fontWeight: _sellerWiseShippingOption[sellerIndex].shippingOption == ShippingOption.Carrier ? FontWeight.w700 : FontWeight.normal),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget buildCartSellerList() {
-    // if (is_logged_in.$ == false) {
-    //   return Container(
-    //       height: 100,
-    //       child: Center(
-    //           child: Text(
-    //             AppLocalizations
-    //                 .of(context)!
-    //                 .please_log_in_to_see_the_cart_items,
-    //             style: TextStyle(color: MyTheme.font_grey),
-    //           )));
-    // }
-    // else
-    if (_isFetchDeliveryInfo && _deliveryInfoList.length == 0) {
-      return SingleChildScrollView(child: ShimmerHelper().buildListShimmer(item_count: 5, item_height: 100.0));
-    } else if (_deliveryInfoList.length > 0) {
-      return buildCartSellerListBody();
-    } else if (_isFetchDeliveryInfo && _deliveryInfoList.length == 0) {
-      return Container(
-          height: 100,
-          child: Center(
-              child: Text(
-            AppLocalizations.of(context).cart_is_empty,
-            style: TextStyle(color: MyTheme.font_grey),
-          )));
-    }
-    return Container();
-  }
-
-  SingleChildScrollView buildCartSellerListBody() {
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18.0),
-        child: ListView.separated(
-          padding: EdgeInsets.only(bottom: 20),
-          separatorBuilder: (context, index) => SizedBox(
-            height: 26,
+        return Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: MyTheme.mainColor.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(12),
           ),
-          itemCount: _deliveryInfoList.length,
-          scrollDirection: Axis.vertical,
-          physics: NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          itemBuilder: (context, index) {
-            return buildCartSellerListItem(index, context);
-          },
-        ),
-      ),
-    );
-  }
-
-  Column buildCartSellerListItem(int index, BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12.0),
-          child: Text(
-            _deliveryInfoList[index].name!,
-            style: TextStyle(color: MyTheme.accent_color, fontWeight: FontWeight.w700, fontSize: 16),
-          ),
-        ),
-        buildCartSellerItemList(index),
-        if (!(_deliveryInfoList[index].cartItems!.every((element) => (element.isDigital ?? false))))
-          Column(
+          child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 18.0),
-                child: Text(
-                  LangText(context).local.choose_delivery_ucf,
-                  style: TextStyle(color: MyTheme.dark_font_grey, fontWeight: FontWeight.w700, fontSize: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  color: MyTheme.white,
+                  child: validImage
+                      ? FadeInImage.assetNetwork(
+                          placeholder: 'assets/placeholder.png',
+                          image: imageUrl!,
+                          fit: BoxFit.cover,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder.png',
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : Image.asset(
+                          'assets/placeholder.png',
+                          fit: BoxFit.cover,
+                        ),
                 ),
               ),
-              SizedBox(
-                height: 5,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  item.productName ?? '',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                  style: TextStyle(
+                    color: MyTheme.dark_font_grey,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
               ),
-              buildChooseShippingOptions(context, index),
-              SizedBox(
-                height: 10,
-              ),
-              buildShippingListBody(index),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildChooseShippingOptions(BuildContext context, int sellerIndex) {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        if (carrier_base_shipping.$)
+          _buildShippingOptionPill(
+            sellerIndex: sellerIndex,
+            option: ShippingOption.Carrier,
+            icon: Icons.local_shipping_outlined,
+            label: AppLocalizations.of(context).carrier_ucf,
+          )
+        else
+          _buildShippingOptionPill(
+            sellerIndex: sellerIndex,
+            option: ShippingOption.HomeDelivery,
+            icon: Icons.home_outlined,
+            label: AppLocalizations.of(context).home_delivery_ucf,
+          ),
+        if (pick_up_status.$)
+          _buildShippingOptionPill(
+            sellerIndex: sellerIndex,
+            option: ShippingOption.PickUpPoint,
+            icon: Icons.store_mall_directory_outlined,
+            label: AppLocalizations.of(context).pickup_point_ucf,
           ),
       ],
     );
   }
 
-  SingleChildScrollView buildCartSellerItemList(seller_index) {
-    return SingleChildScrollView(
-      child: ListView.separated(
-        separatorBuilder: (context, index) => SizedBox(
-          height: 14,
+  Widget _buildShippingOptionPill({
+    required int sellerIndex,
+    required ShippingOption option,
+    required IconData icon,
+    required String label,
+  }) {
+    final bool isSelected =
+        _sellerWiseShippingOption[sellerIndex].shippingOption == option;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? MyTheme.accent_color
+            : MyTheme.accent_color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: isSelected
+              ? MyTheme.accent_color
+              : MyTheme.accent_color.withValues(alpha: 0.35),
+          width: 1.2,
         ),
-        itemCount: _deliveryInfoList[seller_index].cartItems!.length,
-        scrollDirection: Axis.vertical,
-        physics: NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        itemBuilder: (context, index) {
-          return buildCartSellerItemCard(index, seller_index);
-        },
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            changeShippingOption(option, sellerIndex);
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 42),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isSelected ? Icons.check_circle_rounded : icon,
+                    size: 17,
+                    color: isSelected ? Colors.white : MyTheme.accent_color,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isSelected ? Colors.white : MyTheme.accent_color,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  buildCartSellerItemCard(itemIndex, sellerIndex) {
-    return Container(
-      height: 80,
-      decoration: BoxDecorations.buildBoxDecoration_1(),
-      child: Row(mainAxisAlignment: MainAxisAlignment.start, children: <Widget>[
-        Container(
-          width: DeviceInfo(context).width! / 4,
-          height: 120,
-          child: ClipRRect(
-            borderRadius: BorderRadius.horizontal(left: Radius.circular(6), right: Radius.zero),
-            child: FadeInImage.assetNetwork(
-              placeholder: 'assets/placeholder.png',
-              image: _deliveryInfoList[sellerIndex].cartItems![itemIndex].productThumbnailImage!,
-              fit: BoxFit.cover,
-            ),
-          ),
+  Widget _buildShippingListBody(int sellerIndex) {
+    final option = _sellerWiseShippingOption[sellerIndex].shippingOption;
+    if (option == ShippingOption.PickUpPoint) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _buildPickupPoint(sellerIndex),
+      );
+    }
+    if (carrier_base_shipping.$) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _buildCarrierSection(sellerIndex),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildCarrierSection(int sellerArrayIndex) {
+    if (!_isFetchDeliveryInfo) {
+      return ShimmerHelper().buildListShimmer(item_count: 2, item_height: 70.0);
+    }
+    final carriers = _deliveryInfoList[sellerArrayIndex].carriers?.data ?? [];
+    if (carriers.isEmpty) {
+      return _buildUnavailableNote(
+        AppLocalizations.of(context).carrier_points_is_unavailable_ucf,
+      );
+    }
+
+    return ListView.separated(
+      itemCount: carriers.length,
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) =>
+          _buildCarrierItemCard(carriers[index], sellerArrayIndex),
+    );
+  }
+
+  Widget _buildCarrierItemCard(Datum carrier, int sellerArrayIndex) {
+    final bool isSelected =
+        _sellerWiseShippingOption[sellerArrayIndex].shippingId == carrier.id;
+    final bool validLogo = isValidCheckoutImageUrl(carrier.logo);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? MyTheme.accent_color.withValues(alpha: 0.04)
+            : MyTheme.mainColor.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isSelected ? MyTheme.accent_color : MyTheme.light_grey,
+          width: isSelected ? 1.6 : 1.0,
         ),
-        SizedBox(
-          width: 10,
-        ),
-        Container(
-          //color: Colors.red,
-          width: DeviceInfo(context).width! / 2,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            if (_sellerWiseShippingOption[sellerArrayIndex].shippingId !=
+                carrier.id) {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _sellerWiseShippingOption[sellerArrayIndex].shippingId =
+                    carrier.id;
+              });
+              getSetShippingCost();
+            }
+          },
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+            padding: const EdgeInsets.all(12),
+            child: Row(
               children: [
-                Text(
-                  _deliveryInfoList[sellerIndex].cartItems![itemIndex].productName!,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 2,
-                  style: TextStyle(color: MyTheme.font_grey, fontSize: 12, fontWeight: FontWeight.w400),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    color: MyTheme.white,
+                    child: validLogo
+                        ? FadeInImage.assetNetwork(
+                            placeholder: 'assets/placeholder.png',
+                            image: carrier.logo!,
+                            fit: BoxFit.contain,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : Image.asset(
+                            'assets/placeholder.png',
+                            fit: BoxFit.cover,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        carrier.name ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: MyTheme.dark_font_grey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${carrier.transitTime ?? ''} ${LangText(context).local.day_ucf}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: MyTheme.font_grey,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      carrier.transitPrice?.toString() ?? '',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: MyTheme.dark_font_grey,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _buildCheckCircle(isSelected),
+                  ],
                 ),
               ],
             ),
           ),
         ),
-      ]),
+      ),
+    );
+  }
+
+  Widget _buildPickupPoint(int sellerArrayIndex) {
+    if (!_isFetchDeliveryInfo) {
+      return ShimmerHelper().buildListShimmer(item_count: 2, item_height: 70.0);
+    }
+
+    final pickupPoints =
+        _deliveryInfoList[sellerArrayIndex].pickupPoints ?? [];
+    if (pickupPoints.isEmpty) {
+      return _buildUnavailableNote(
+        AppLocalizations.of(context).pickup_point_is_unavailable_ucf,
+      );
+    }
+
+    return ListView.separated(
+      itemCount: pickupPoints.length,
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) =>
+          _buildPickupPointItemCard(pickupPoints[index], sellerArrayIndex),
+    );
+  }
+
+  Widget _buildPickupPointItemCard(
+    PickupPoint pickupPoint,
+    int sellerArrayIndex,
+  ) {
+    final bool isSelected =
+        _sellerWiseShippingOption[sellerArrayIndex].shippingId ==
+            pickupPoint.id;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? MyTheme.accent_color.withValues(alpha: 0.04)
+            : MyTheme.mainColor.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isSelected ? MyTheme.accent_color : MyTheme.light_grey,
+          width: isSelected ? 1.6 : 1.0,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            if (_sellerWiseShippingOption[sellerArrayIndex].shippingId !=
+                pickupPoint.id) {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _sellerWiseShippingOption[sellerArrayIndex].shippingId =
+                    pickupPoint.id;
+              });
+              getSetShippingCost();
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: MyTheme.accent_color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Icon(
+                    Icons.place_outlined,
+                    size: 18,
+                    color: MyTheme.accent_color,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pickupPoint.name ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: MyTheme.dark_font_grey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if ((pickupPoint.address ?? '').trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          pickupPoint.address!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: MyTheme.font_grey,
+                          ),
+                        ),
+                      ],
+                      if ((pickupPoint.phone ?? '').trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              pickupPoint.phone!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: MyTheme.dark_font_grey,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _buildCheckCircle(isSelected),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnavailableNote(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      decoration: BoxDecoration(
+        color: MyTheme.mainColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: MyTheme.font_grey,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCheckCircle(bool isSelected) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isSelected ? MyTheme.accent_color : Colors.transparent,
+        border: Border.all(
+          color: isSelected ? MyTheme.accent_color : MyTheme.medium_grey,
+          width: 1.6,
+        ),
+      ),
+      child: isSelected
+          ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
+          : null,
     );
   }
 }
@@ -882,933 +977,20 @@ class SellerWithShipping {
   int? shippingId;
   bool isAllDigital;
 
-  SellerWithShipping(this.sellerId, this.shippingOption, this.shippingId, {this.isAllDigital = false});
+  SellerWithShipping(
+    this.sellerId,
+    this.shippingOption,
+    this.shippingId, {
+    this.isAllDigital = false,
+  });
 
-  Map toJson() => {
+  Map<String, dynamic> toJson() => {
         'seller_id': sellerId,
         'shipping_type': shippingOption == ShippingOption.HomeDelivery
-            ? "home_delivery"
+            ? 'home_delivery'
             : shippingOption == ShippingOption.Carrier
-                ? "carrier"
-                : "pickup_point",
+                ? 'carrier'
+                : 'pickup_point',
         'shipping_id': shippingId,
       };
 }
-//
-// class SellerWithForReqBody{
-//   int sellerId;
-//   String shippingType;
-//
-//   SellerWithForReqBody(this.sellerId, this.shippingType);
-// }
-
-// import 'dart:convert';
-
-// import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/enum_classes.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/fade_network_image.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
-// import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
-// import 'package:active_ecommerce_cms_demo_app/data_model/delivery_info_response.dart';
-// import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
-// import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
-// import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
-// import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
-// import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
-// import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
-// import 'package:active_ecommerce_cms_demo_app/repositories/shipping_repository.dart';
-// import 'package:active_ecommerce_cms_demo_app/screens/checkout/checkout.dart';
-// import 'package:flutter/cupertino.dart';
-// import 'package:flutter/material.dart';
-
-// class ShippingInfo extends StatefulWidget {
-//   final String? guestCheckOutShippingAddress;
-
-//   ShippingInfo({
-//     Key? key,
-//     this.guestCheckOutShippingAddress,
-//   }) : super(key: key);
-
-//   @override
-//   _ShippingInfoState createState() => _ShippingInfoState();
-// }
-
-// class _ShippingInfoState extends State<ShippingInfo> {
-//   ScrollController _mainScrollController = ScrollController();
-//   List<SellerWithShipping> _sellerWiseShippingOption = [];
-//   List<DeliveryInfoResponse> _deliveryInfoList = [];
-//   String? _shipping_cost_string = ". . .";
-//   bool _isFetchDeliveryInfo = false;
-//   double mWidth = 0;
-//   double mHeight = 0;
-
-//   @override
-//   void initState() {
-//     super.initState();
-//     fetchAll();
-//   }
-
-//   @override
-//   void dispose() {
-//     super.dispose();
-//     _mainScrollController.dispose();
-//   }
-
-//   fetchAll() {
-//     getDeliveryInfo();
-//   }
-
-//   getDeliveryInfo() async {
-//     var deliveryInfoResponse = await (ShippingRepository().getDeliveryInfo());
-//     _deliveryInfoList = deliveryInfoResponse;
-//     _isFetchDeliveryInfo = true;
-
-//     _deliveryInfoList.forEach((element) {
-//       var shippingOption = carrier_base_shipping.$
-//           ? ShippingOption.Carrier
-//           : ShippingOption.HomeDelivery;
-
-//       int? shippingId;
-
-//       if (!carrier_base_shipping.$) {
-//         shippingId = 0;
-//       }
-
-//       if (carrier_base_shipping.$ &&
-//           element.carriers != null &&
-//           element.carriers!.data!.isNotEmpty &&
-//           !(element.cartItems
-//                   ?.every((element2) => element2.isDigital ?? false) ??
-//               false)) {
-//         shippingId = element.carriers!.data!.first.id;
-//       }
-
-//       _sellerWiseShippingOption.add(
-//           new SellerWithShipping(element.ownerId, shippingOption, shippingId));
-//     });
-//     getSetShippingCost();
-//     setState(() {});
-//   }
-
-//   getSetShippingCost() async {
-//     var shippingCostResponse = await AddressRepository()
-//         .getShippingCostResponse(shipping_type: _sellerWiseShippingOption);
-
-//     if (shippingCostResponse.result == true &&
-//         shippingCostResponse.value_string != null) {
-//       _shipping_cost_string = shippingCostResponse.value_string;
-//     } else {
-//       _shipping_cost_string = "0.0";
-//     }
-//     setState(() {});
-//   }
-
-//   resetData() {
-//     clearData();
-//     fetchAll();
-//   }
-
-//   clearData() {
-//     _deliveryInfoList.clear();
-//     _sellerWiseShippingOption.clear();
-//     _shipping_cost_string = ". . .";
-//     _isFetchDeliveryInfo = false;
-//     setState(() {});
-//   }
-
-//   Future<void> _onRefresh() async {
-//     clearData();
-//     if (is_logged_in.$ == true) {
-//       fetchAll();
-//     }
-//   }
-
-//   changeShippingOption(ShippingOption option, index) {
-//     if (!carrier_base_shipping.$) {
-//       _sellerWiseShippingOption[index].shippingId = 0;
-//       _sellerWiseShippingOption[index].shippingOption =
-//           ShippingOption.HomeDelivery;
-//       getSetShippingCost();
-//       setState(() {});
-//       return;
-//     }
-
-//     if (option == ShippingOption.PickUpPoint) {
-//       if (_deliveryInfoList[index].pickupPoints != null &&
-//           _deliveryInfoList[index].pickupPoints!.isNotEmpty) {
-//         _sellerWiseShippingOption[index].shippingId =
-//             _deliveryInfoList[index].pickupPoints!.first.id;
-//       } else {
-//         _sellerWiseShippingOption[index].shippingId = 0;
-//       }
-//     }
-//     if (option == ShippingOption.Carrier) {
-//       if (_deliveryInfoList[index].carriers != null &&
-//           _deliveryInfoList[index].carriers!.data!.isNotEmpty) {
-//         _sellerWiseShippingOption[index].shippingId =
-//             _deliveryInfoList[index].carriers!.data!.first.id;
-//       } else {
-//         _sellerWiseShippingOption[index].shippingId = 0;
-//       }
-//     }
-//     _sellerWiseShippingOption[index].shippingOption = option;
-//     getSetShippingCost();
-
-//     setState(() {});
-//   }
-
-//   onPressProceed(context) async {
-//     var _sellerWiseShippingOptionErrors =
-//         _sellerWiseShippingOption.where((element) {
-//       if (carrier_base_shipping.$ &&
-//           (element.shippingId == 0 || element.shippingId == null) &&
-//           !element.isAllDigital) {
-//         return true;
-//       }
-//       return false;
-//     });
-
-//     if (_sellerWiseShippingOptionErrors.isNotEmpty) {
-//       ToastComponent.showDialog(
-//         LangText(context).local.please_choose_valid_info,
-//       );
-//       return;
-//     }
-
-//     var shippingCostResponse = await AddressRepository()
-//         .getShippingCostResponse(shipping_type: _sellerWiseShippingOption);
-
-//     if (shippingCostResponse.result == false) {
-//       ToastComponent.showDialog(
-//         LangText(context).local.network_error,
-//       );
-//       return;
-//     }
-
-//     Navigator.push(context, MaterialPageRoute(builder: (context) {
-//       return Checkout(
-//         title: AppLocalizations.of(context).checkout_ucf,
-//         paymentFor: PaymentFor.Order,
-//         guestCheckOutShippingAddress: widget.guestCheckOutShippingAddress,
-//       );
-//     }));
-//   }
-
-//   @override
-//   Widget build(BuildContext context) {
-//     mHeight = MediaQuery.of(context).size.height;
-//     mWidth = MediaQuery.of(context).size.width;
-//     return Directionality(
-//       textDirection:
-//           app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
-//       child: Scaffold(
-//           appBar: customAppBar(context),
-//           bottomNavigationBar: buildBottomAppBar(context),
-//           body: buildBody(context)),
-//     );
-//   }
-
-//   PreferredSizeWidget customAppBar(BuildContext context) {
-//     return AppBar(
-//       elevation: 0,
-//       backgroundColor: MyTheme.white,
-//       automaticallyImplyLeading: false,
-//       title: buildAppbarTitle(context),
-//       leading: UsefulElements.backButton(context),
-//     );
-//   }
-
-//   Widget buildAppbarTitle(BuildContext context) {
-//     return Text(
-//       "${AppLocalizations.of(context).shipping_cost_ucf} ${SystemConfig.systemCurrency != null ? _shipping_cost_string!.replaceAll(SystemConfig.systemCurrency!.code!, SystemConfig.systemCurrency!.symbol!) : _shipping_cost_string}",
-//       style: TextStyle(
-//           fontSize: 16,
-//           color: MyTheme.dark_font_grey,
-//           fontWeight: FontWeight.bold),
-//     );
-//   }
-
-//   Widget buildBody(BuildContext context) {
-//     return RefreshIndicator(
-//       color: MyTheme.accent_color,
-//       backgroundColor: Colors.white,
-//       onRefresh: _onRefresh,
-//       displacement: 0,
-//       child: buildCartSellerList(),
-//     );
-//   }
-
-//   Widget buildCartSellerList() {
-//     if (!_isFetchDeliveryInfo) {
-//       return SingleChildScrollView(
-//           physics: const AlwaysScrollableScrollPhysics(),
-//           child: ShimmerHelper()
-//               .buildListShimmer(item_count: 5, item_height: 100.0));
-//     }
-
-//     if (_deliveryInfoList.isEmpty) {
-//       return Center(
-//         child: Text(
-//           AppLocalizations.of(context).cart_is_empty,
-//           style: TextStyle(color: MyTheme.font_grey),
-//         ),
-//       );
-//     }
-
-//     return buildCartSellerListBody();
-//   }
-
-//   Widget buildCartSellerListBody() {
-//     return SingleChildScrollView(
-//       physics: const AlwaysScrollableScrollPhysics(),
-//       child: Padding(
-//         padding: const EdgeInsets.all(18.0),
-//         child: ListView.separated(
-//           padding: EdgeInsets.only(bottom: 20),
-//           separatorBuilder: (context, index) => SizedBox(
-//             height: 26,
-//           ),
-//           itemCount: _deliveryInfoList.length,
-//           physics: NeverScrollableScrollPhysics(),
-//           shrinkWrap: true,
-//           itemBuilder: (context, index) {
-//             return buildCartSellerListItem(index, context);
-//           },
-//         ),
-//       ),
-//     );
-//   }
-
-//   Widget buildCartSellerListItem(int index, BuildContext context) {
-//     //
-//     // ⭐️ DIAGNOSTIC PRINT: Check your debug console for this output.
-//     // It will show if the 'cartItems' list is empty for any seller.
-//     //
-//     print(
-//         "DIAGNOSTIC: Building seller '${_deliveryInfoList[index].name}'. Number of cart items: ${_deliveryInfoList[index].cartItems?.length ?? 'null'}");
-
-//     return Column(
-//       crossAxisAlignment: CrossAxisAlignment.start,
-//       children: [
-//         Padding(
-//           padding: const EdgeInsets.only(bottom: 12.0),
-//           child: Text(
-//             _deliveryInfoList[index].name!,
-//             style: TextStyle(
-//                 color: MyTheme.accent_color,
-//                 fontWeight: FontWeight.w700,
-//                 fontSize: 16),
-//           ),
-//         ),
-//         buildCartSellerItemList(index),
-//         if (!(_deliveryInfoList[index]
-//                 .cartItems
-//                 ?.every((element) => (element.isDigital ?? false)) ??
-//             true))
-//           Column(
-//             crossAxisAlignment: CrossAxisAlignment.start,
-//             children: [
-//               Padding(
-//                 padding: const EdgeInsets.only(top: 18.0, bottom: 5.0),
-//                 child: Text(
-//                   LangText(context).local.choose_delivery_ucf,
-//                   style: TextStyle(
-//                       color: MyTheme.dark_font_grey,
-//                       fontWeight: FontWeight.w700,
-//                       fontSize: 12),
-//                 ),
-//               ),
-//               buildChooseShippingOptions(context, index),
-//               SizedBox(height: 10),
-//               buildShippingListBody(index),
-//             ],
-//           ),
-//       ],
-//     );
-//   }
-
-//   Widget buildCartSellerItemList(seller_index) {
-//     return Column(
-//       children: List.generate(
-//         _deliveryInfoList[seller_index].cartItems?.length ?? 0,
-//         (index) {
-//           return Padding(
-//             padding: EdgeInsets.only(
-//               bottom: index ==
-//                       (_deliveryInfoList[seller_index].cartItems?.length ?? 0) -
-//                           1
-//                   ? 0
-//                   : 14,
-//             ),
-//             child: buildCartSellerItemCard(index, seller_index),
-//           );
-//         },
-//       ),
-//     );
-//   }
-
-//   Widget buildCartSellerItemCard(itemIndex, sellerIndex) {
-//     return Container(
-//       decoration: BoxDecorations.buildBoxDecoration_1(),
-//       child: Row(
-//         crossAxisAlignment: CrossAxisAlignment.center,
-//         children: <Widget>[
-//           Container(
-//             width: 80,
-//             height: 80,
-//             child: ClipRRect(
-//               borderRadius: BorderRadius.horizontal(
-//                 left: Radius.circular(6),
-//                 right: Radius.zero,
-//               ),
-//               child: FadeInImage.assetNetwork(
-//                 placeholder: 'assets/placeholder.png',
-//                 image: _deliveryInfoList[sellerIndex]
-//                         .cartItems![itemIndex]
-//                         .productThumbnailImage ??
-//                     '',
-//                 fit: BoxFit.cover,
-//               ),
-//             ),
-//           ),
-//           SizedBox(width: 10),
-//           Expanded(
-//             child: Padding(
-//               padding:
-//                   const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
-//               child: Text(
-//                 _deliveryInfoList[sellerIndex]
-//                         .cartItems![itemIndex]
-//                         .productName ??
-//                     '',
-//                 overflow: TextOverflow.ellipsis,
-//                 maxLines: 2,
-//                 style: TextStyle(
-//                   color: MyTheme.font_grey,
-//                   fontSize: 12,
-//                   fontWeight: FontWeight.w400,
-//                 ),
-//               ),
-//             ),
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-
-//   Widget buildChooseShippingOptions(BuildContext context, sellerIndex) {
-//     return Container(
-//       color: MyTheme.white,
-//       child: Row(
-//         mainAxisAlignment: MainAxisAlignment.start,
-//         children: [
-//           if (carrier_base_shipping.$)
-//             buildCarrierOption(context, sellerIndex)
-//           else
-//             buildAddressOption(context, sellerIndex),
-//           SizedBox(
-//             width: 14,
-//           ),
-//           if (pick_up_status.$) buildPickUpPointOption(context, sellerIndex),
-//         ],
-//       ),
-//     );
-//   }
-
-//   Widget buildAddressOption(BuildContext context, sellerIndex) {
-//     return Btn.basic(
-//       color: _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//               ShippingOption.HomeDelivery
-//           ? MyTheme.accent_color
-//           : MyTheme.accent_color.withOpacity(0.1),
-//       shape: RoundedRectangleBorder(
-//           borderRadius: BorderRadius.circular(6),
-//           side: BorderSide(color: MyTheme.accent_color)),
-//       padding: EdgeInsets.only(right: 14),
-//       onPressed: () {
-//         changeShippingOption(ShippingOption.HomeDelivery, sellerIndex);
-//       },
-//       child: Container(
-//         height: 30,
-//         alignment: Alignment.center,
-//         child: Row(
-//           children: [
-//             Radio(
-//                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-//                 fillColor: WidgetStateProperty.resolveWith((states) {
-//                   if (!states.contains(WidgetState.selected)) {
-//                     return MyTheme.accent_color;
-//                   }
-//                   return MyTheme.white;
-//                 }),
-//                 value: ShippingOption.HomeDelivery,
-//                 groupValue:
-//                     _sellerWiseShippingOption[sellerIndex].shippingOption,
-//                 onChanged: (dynamic newOption) {
-//                   changeShippingOption(newOption, sellerIndex);
-//                 }),
-//             Text(
-//               AppLocalizations.of(context).home_delivery_ucf,
-//               style: TextStyle(
-//                   fontSize: 12,
-//                   color:
-//                       _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//                               ShippingOption.HomeDelivery
-//                           ? MyTheme.white
-//                           : MyTheme.accent_color,
-//                   fontWeight:
-//                       _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//                               ShippingOption.HomeDelivery
-//                           ? FontWeight.w700
-//                           : FontWeight.normal),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-
-//   Widget buildCarrierOption(BuildContext context, sellerIndex) {
-//     return Btn.basic(
-//       color: _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//               ShippingOption.Carrier
-//           ? MyTheme.accent_color
-//           : MyTheme.accent_color.withOpacity(0.1),
-//       shape: RoundedRectangleBorder(
-//           borderRadius: BorderRadius.circular(6),
-//           side: BorderSide(color: MyTheme.accent_color)),
-//       padding: EdgeInsets.only(right: 14),
-//       onPressed: () {
-//         changeShippingOption(ShippingOption.Carrier, sellerIndex);
-//       },
-//       child: Container(
-//         height: 30,
-//         alignment: Alignment.center,
-//         child: Row(
-//           children: [
-//             Radio(
-//                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-//                 fillColor: WidgetStateProperty.resolveWith((states) {
-//                   if (!states.contains(WidgetState.selected)) {
-//                     return MyTheme.accent_color;
-//                   }
-//                   return MyTheme.white;
-//                 }),
-//                 value: ShippingOption.Carrier,
-//                 groupValue:
-//                     _sellerWiseShippingOption[sellerIndex].shippingOption,
-//                 onChanged: (dynamic newOption) {
-//                   changeShippingOption(newOption, sellerIndex);
-//                 }),
-//             Text(
-//               AppLocalizations.of(context).carrier_ucf,
-//               style: TextStyle(
-//                   fontSize: 12,
-//                   color:
-//                       _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//                               ShippingOption.Carrier
-//                           ? MyTheme.white
-//                           : MyTheme.accent_color,
-//                   fontWeight:
-//                       _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//                               ShippingOption.Carrier
-//                           ? FontWeight.w700
-//                           : FontWeight.normal),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-
-//   Widget buildPickUpPointOption(BuildContext context, sellerIndex) {
-//     return Btn.basic(
-//       color: _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//               ShippingOption.PickUpPoint
-//           ? MyTheme.accent_color
-//           : MyTheme.accent_color.withOpacity(0.1),
-//       shape: RoundedRectangleBorder(
-//           borderRadius: BorderRadius.circular(6),
-//           side: BorderSide(color: MyTheme.accent_color)),
-//       padding: EdgeInsets.only(right: 14),
-//       onPressed: () {
-//         changeShippingOption(ShippingOption.PickUpPoint, sellerIndex);
-//       },
-//       child: Container(
-//         alignment: Alignment.center,
-//         height: 30,
-//         child: Row(
-//           children: [
-//             Radio(
-//                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-//                 fillColor: WidgetStateProperty.resolveWith((states) {
-//                   if (!states.contains(WidgetState.selected)) {
-//                     return MyTheme.accent_color;
-//                   }
-//                   return MyTheme.white;
-//                 }),
-//                 value: ShippingOption.PickUpPoint,
-//                 groupValue:
-//                     _sellerWiseShippingOption[sellerIndex].shippingOption,
-//                 onChanged: (dynamic newOption) {
-//                   changeShippingOption(newOption, sellerIndex);
-//                 }),
-//             Text(
-//               AppLocalizations.of(context).pickup_point_ucf,
-//               style: TextStyle(
-//                   fontSize: 12,
-//                   color:
-//                       _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//                               ShippingOption.PickUpPoint
-//                           ? MyTheme.white
-//                           : MyTheme.accent_color,
-//                   fontWeight:
-//                       _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//                               ShippingOption.PickUpPoint
-//                           ? FontWeight.w700
-//                           : FontWeight.normal),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-
-//   Widget buildShippingListBody(sellerIndex) {
-//     if (_sellerWiseShippingOption.isEmpty ||
-//         _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//             ShippingOption.HomeDelivery) {
-//       return Container();
-//     }
-//     return _sellerWiseShippingOption[sellerIndex].shippingOption ==
-//             ShippingOption.Carrier
-//         ? buildCarrierSection(sellerIndex)
-//         : buildPickupPoint(sellerIndex);
-//   }
-
-//   Widget buildCarrierSection(sellerArrayIndex) {
-//     if (!_isFetchDeliveryInfo) {
-//       return buildCarrierShimmer();
-//     } else if (_deliveryInfoList[sellerArrayIndex].carriers != null &&
-//         _deliveryInfoList[sellerArrayIndex].carriers!.data!.isNotEmpty) {
-//       return buildCarrierListView(sellerArrayIndex);
-//     } else {
-//       return buildCarrierNoData();
-//     }
-//   }
-
-//   Widget buildCarrierListView(sellerArrayIndex) {
-//     return ListView.separated(
-//       itemCount: _deliveryInfoList[sellerArrayIndex].carriers!.data!.length,
-//       scrollDirection: Axis.vertical,
-//       separatorBuilder: (context, index) {
-//         return SizedBox(
-//           height: 14,
-//         );
-//       },
-//       physics: NeverScrollableScrollPhysics(),
-//       shrinkWrap: true,
-//       itemBuilder: (context, index) {
-//         return buildCarrierItemCard(index, sellerArrayIndex);
-//       },
-//     );
-//   }
-
-//   GestureDetector buildCarrierItemCard(carrierIndex, sellerArrayIndex) {
-//     var carrier =
-//         _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex];
-//     return GestureDetector(
-//       onTap: () {
-//         if (_sellerWiseShippingOption[sellerArrayIndex].shippingId !=
-//             carrier.id) {
-//           _sellerWiseShippingOption[sellerArrayIndex].shippingId = carrier.id;
-//           setState(() {});
-//           getSetShippingCost();
-//         }
-//       },
-//       child: Container(
-//         decoration: BoxDecorations.buildBoxDecoration_1(radius: 8).copyWith(
-//             border: _sellerWiseShippingOption[sellerArrayIndex].shippingId ==
-//                     carrier.id
-//                 ? Border.all(color: MyTheme.accent_color, width: 1.0)
-//                 : Border.all(color: MyTheme.light_grey, width: 1.0)),
-//         child: buildCarrierInfoItemChildren(carrierIndex, sellerArrayIndex),
-//       ),
-//     );
-//   }
-
-//   Widget buildCarrierInfoItemChildren(carrierIndex, sellerArrayIndex) {
-//     var carrier =
-//         _deliveryInfoList[sellerArrayIndex].carriers!.data![carrierIndex];
-//     return Stack(
-//       alignment: Alignment.centerRight,
-//       children: [
-//         Container(
-//           width: double.infinity,
-//           child: Row(
-//             crossAxisAlignment: CrossAxisAlignment.center,
-//             children: [
-//               MyImage.imageNetworkPlaceholder(
-//                   height: 75.0,
-//                   width: 75.0,
-//                   radius: BorderRadius.only(
-//                       topLeft: Radius.circular(6),
-//                       bottomLeft: Radius.circular(6)),
-//                   url: carrier.logo),
-//               SizedBox(width: 10),
-//               Expanded(
-//                 child: Column(
-//                   crossAxisAlignment: CrossAxisAlignment.start,
-//                   mainAxisAlignment: MainAxisAlignment.center,
-//                   children: [
-//                     Text(
-//                       carrier.name ?? '',
-//                       maxLines: 2,
-//                       style: TextStyle(
-//                           fontSize: 13,
-//                           color: MyTheme.dark_font_grey,
-//                           fontWeight: FontWeight.bold),
-//                     ),
-//                     SizedBox(height: 10),
-//                     Text(
-//                       "${carrier.transitTime.toString()} ${LangText(context).local.day_ucf}",
-//                       maxLines: 2,
-//                       style: TextStyle(
-//                           fontSize: 13,
-//                           color: MyTheme.dark_font_grey,
-//                           fontWeight: FontWeight.bold),
-//                     ),
-//                   ],
-//                 ),
-//               ),
-//               Text(
-//                 carrier.transitPrice.toString(),
-//                 maxLines: 2,
-//                 style: TextStyle(
-//                     fontSize: 13,
-//                     color: MyTheme.dark_font_grey,
-//                     fontWeight: FontWeight.w600),
-//               ),
-//               SizedBox(width: 32)
-//             ],
-//           ),
-//         ),
-//         Positioned(
-//           right: 16,
-//           child: buildShippingSelectMarkContainer(
-//               _sellerWiseShippingOption[sellerArrayIndex].shippingId ==
-//                   carrier.id),
-//         )
-//       ],
-//     );
-//   }
-
-//   Widget buildPickupPoint(sellerArrayIndex) {
-//     if (!_isFetchDeliveryInfo) {
-//       return buildCarrierShimmer();
-//     } else if (_deliveryInfoList[sellerArrayIndex].pickupPoints != null &&
-//         _deliveryInfoList[sellerArrayIndex].pickupPoints!.isNotEmpty) {
-//       return ListView.separated(
-//         separatorBuilder: (context, index) => SizedBox(
-//           height: 14,
-//         ),
-//         itemCount: _deliveryInfoList[sellerArrayIndex].pickupPoints!.length,
-//         scrollDirection: Axis.vertical,
-//         physics: NeverScrollableScrollPhysics(),
-//         shrinkWrap: true,
-//         itemBuilder: (context, index) {
-//           return buildPickupPointItemCard(index, sellerArrayIndex);
-//         },
-//       );
-//     } else {
-//       return Container(
-//         height: 100,
-//         child: Center(
-//           child: Text(
-//             AppLocalizations.of(context).pickup_point_is_unavailable_ucf,
-//             style: TextStyle(color: MyTheme.font_grey),
-//           ),
-//         ),
-//       );
-//     }
-//   }
-
-//   GestureDetector buildPickupPointItemCard(pickupPointIndex, sellerArrayIndex) {
-//     var pickupPoint =
-//         _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex];
-//     return GestureDetector(
-//       onTap: () {
-//         if (_sellerWiseShippingOption[sellerArrayIndex].shippingId !=
-//             pickupPoint.id) {
-//           _sellerWiseShippingOption[sellerArrayIndex].shippingId =
-//               pickupPoint.id;
-//         }
-//         setState(() {});
-//         getSetShippingCost();
-//       },
-//       child: Container(
-//         decoration: BoxDecorations.buildBoxDecoration_1(radius: 8).copyWith(
-//             border: _sellerWiseShippingOption[sellerArrayIndex].shippingId ==
-//                     pickupPoint.id
-//                 ? Border.all(color: MyTheme.accent_color, width: 1.0)
-//                 : Border.all(color: MyTheme.light_grey, width: 1.0)),
-//         child: Padding(
-//           padding: const EdgeInsets.all(16.0),
-//           child: buildPickUpPointInfoItemChildren(
-//               pickupPointIndex, sellerArrayIndex),
-//         ),
-//       ),
-//     );
-//   }
-
-//   Column buildPickUpPointInfoItemChildren(pickupPointIndex, sellerArrayIndex) {
-//     var pickupPoint =
-//         _deliveryInfoList[sellerArrayIndex].pickupPoints![pickupPointIndex];
-//     return Column(
-//       crossAxisAlignment: CrossAxisAlignment.start,
-//       children: [
-//         Padding(
-//           padding: const EdgeInsets.only(bottom: 8.0),
-//           child: Row(
-//             crossAxisAlignment: CrossAxisAlignment.start,
-//             children: [
-//               Container(
-//                 width: 75,
-//                 child: Text(
-//                   AppLocalizations.of(context).address_ucf,
-//                   style: TextStyle(
-//                     fontSize: 13,
-//                     color: MyTheme.dark_font_grey,
-//                   ),
-//                 ),
-//               ),
-//               Expanded(
-//                 child: Text(
-//                   pickupPoint.name ?? '',
-//                   maxLines: 2,
-//                   style: TextStyle(
-//                       fontSize: 13,
-//                       color: MyTheme.dark_grey,
-//                       fontWeight: FontWeight.w600),
-//                 ),
-//               ),
-//               buildShippingSelectMarkContainer(
-//                   _sellerWiseShippingOption[sellerArrayIndex].shippingId ==
-//                       pickupPoint.id)
-//             ],
-//           ),
-//         ),
-//         Padding(
-//           padding: const EdgeInsets.only(bottom: 8.0),
-//           child: Row(
-//             crossAxisAlignment: CrossAxisAlignment.start,
-//             children: [
-//               Container(
-//                 width: 75,
-//                 child: Text(
-//                   AppLocalizations.of(context).phone_ucf,
-//                   style: TextStyle(
-//                     fontSize: 13,
-//                     color: MyTheme.dark_font_grey,
-//                   ),
-//                 ),
-//               ),
-//               Expanded(
-//                 child: Text(
-//                   pickupPoint.phone ?? '',
-//                   maxLines: 2,
-//                   style: TextStyle(
-//                       fontSize: 13,
-//                       color: MyTheme.dark_grey,
-//                       fontWeight: FontWeight.w600),
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//       ],
-//     );
-//   }
-
-//   Container buildShippingSelectMarkContainer(bool check) {
-//     return check
-//         ? Container(
-//             height: 16,
-//             width: 16,
-//             decoration: BoxDecoration(
-//                 borderRadius: BorderRadius.circular(16.0), color: Colors.green),
-//             child: Padding(
-//               padding: const EdgeInsets.all(3),
-//               child: Icon(Icons.check, color: Colors.white, size: 10),
-//             ),
-//           )
-//         : Container();
-//   }
-
-//   Widget buildCarrierShimmer() {
-//     return ShimmerHelper().buildListShimmer(item_count: 2, item_height: 50.0);
-//   }
-
-//   Container buildCarrierNoData() {
-//     return Container(
-//       height: 100,
-//       child: Center(
-//         child: Text(
-//           AppLocalizations.of(context).carrier_points_is_unavailable_ucf,
-//           style: TextStyle(color: MyTheme.font_grey),
-//         ),
-//       ),
-//     );
-//   }
-
-//   Widget buildBottomAppBar(BuildContext context) {
-//     return BottomAppBar(
-//       color: Colors.transparent,
-//       elevation: 0,
-//       child: Container(
-//         height: 50,
-//         child: Btn.minWidthFixHeight(
-//           minWidth: MediaQuery.of(context).size.width,
-//           height: 50,
-//           color: MyTheme.accent_color,
-//           shape: RoundedRectangleBorder(
-//             borderRadius: BorderRadius.circular(0.0),
-//           ),
-//           child: Text(
-//             AppLocalizations.of(context).proceed_to_checkout,
-//             style: TextStyle(
-//                 color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
-//           ),
-//           onPressed: () {
-//             onPressProceed(context);
-//           },
-//         ),
-//       ),
-//     );
-//   }
-// }
-
-// enum ShippingOption { HomeDelivery, PickUpPoint, Carrier }
-
-// class SellerWithShipping {
-//   int? sellerId;
-//   ShippingOption shippingOption;
-//   int? shippingId;
-//   bool isAllDigital;
-
-//   SellerWithShipping(this.sellerId, this.shippingOption, this.shippingId,
-//       {this.isAllDigital = false});
-
-//   Map toJson() => {
-//         'seller_id': sellerId,
-//         'shipping_type': shippingOption == ShippingOption.HomeDelivery
-//             ? "home_delivery"
-//             : shippingOption == ShippingOption.Carrier
-//                 ? "carrier"
-//                 : "pickup_point",
-//         'shipping_id': shippingId,
-//       };
-// }

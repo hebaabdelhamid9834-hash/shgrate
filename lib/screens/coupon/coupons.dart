@@ -14,6 +14,7 @@ import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/coupon_repository.dart';
 
 import 'package:active_ecommerce_cms_demo_app/screens/coupon/coupon_products.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Coupons extends StatefulWidget {
   const Coupons({super.key});
@@ -22,7 +23,7 @@ class Coupons extends StatefulWidget {
   State<Coupons> createState() => _CouponsState();
 }
 
-class _CouponsState extends State<Coupons> {
+class _CouponsState extends State<Coupons> with SafeSetStateMixin<Coupons>{
   final ScrollController _scrollController = ScrollController();
 
   // Initialization variables
@@ -292,6 +293,7 @@ class _CouponsState extends State<Coupons> {
                         image: DecorationImage(
                           image: NetworkImage(products[i].thumbnail_image!),
                           fit: BoxFit.cover,
+                          onError: (_, __) {},
                         ),
                         borderRadius: BorderRadius.all(Radius.circular(5)),
                       ),

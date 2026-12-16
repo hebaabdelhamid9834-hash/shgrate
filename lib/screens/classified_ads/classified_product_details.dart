@@ -4,7 +4,9 @@ import 'package:active_ecommerce_cms_demo_app/app_config.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/text_styles.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/classified_ads_details_response.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/classified_ads_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
@@ -36,8 +38,10 @@ class ClassifiedAdsDetails extends StatefulWidget {
   _ClassifiedAdsDetailsState createState() => _ClassifiedAdsDetailsState();
 }
 
-class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with TickerProviderStateMixin {
+class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
+    with TickerProviderStateMixin, SafeSetStateMixin<ClassifiedAdsDetails> {
   bool _showCopied = false;
+  Timer? _copyTimer;
   bool showPhone = false;
   int _currentImage = 0;
   final ScrollController _mainScrollController = ScrollController(
@@ -67,14 +71,15 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
   final List<ClassifiedAdsMiniData> _relatedProducts = [];
   bool _relatedProductInit = false;
 
-  // @override
-  // void dispose() {
-  //   // _mainScrollController.dispose();
-  //   // _variantScrollController.dispose();
-  //   // _imageScrollController.dispose();
-  //   // _colorScrollController.dispose();
-  //   super.dispose();
-  // }
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    _mainScrollController.dispose();
+    _variantScrollController.dispose();
+    _imageScrollController.dispose();
+    _ColorAnimationController.dispose();
+    super.dispose();
+  }
 
   fetchAll() {
     fetchProductDetails();
@@ -84,6 +89,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
 
   fetchProductDetails() async {
     var productDetailsResponse = await ClassifiedProductRepository().getClassifiedProductsDetails(widget.slug);
+    if (!mounted) return;
 
     if (productDetailsResponse.data!.isNotEmpty) {
       _productDetails = productDetailsResponse.data!.first;
@@ -97,6 +103,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
 
   fetchRelatedProducts() async {
     var relatedProductResponse = await ClassifiedProductRepository().getClassifiedOtherAds(slug: widget.slug);
+    if (!mounted) return;
 
     _relatedProducts.addAll(relatedProductResponse.data!);
     // print(_relatedProducts.length.toString() + "ddd");
@@ -119,12 +126,15 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
     fetchAll();
   }
 
-  onCopyTap(setState) {
-    setState(() {
+  onCopyTap(StateSetter dialogSetState, BuildContext dialogContext) {
+    if (!mounted || !dialogContext.mounted) return;
+    dialogSetState(() {
       _showCopied = true;
     });
-    Timer timer = Timer(Duration(seconds: 3), () {
-      setState(() {
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !dialogContext.mounted) return;
+      dialogSetState(() {
         _showCopied = false;
       });
     });
@@ -133,7 +143,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
   onPressShare(context) {
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, StateSetter setState) {
             return AlertDialog(
@@ -166,7 +176,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
                             style: TextStyle(color: MyTheme.medium_grey),
                           ),
                           onPressed: () {
-                            onCopyTap(setState);
+                            onCopyTap(setState, dialogContext);
                             // todo:: copy to clip board
                             // Share.(
                             //     text: _productDetails!.link);
@@ -258,6 +268,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
     ).animate(_ColorAnimationController);
 
     _mainScrollController.addListener(() {
+      if (!mounted || !_mainScrollController.hasClients) return;
       _scrollPosition = _mainScrollController.position.pixels;
 
       if (_mainScrollController.position.userScrollDirection == ScrollDirection.forward) {
@@ -311,7 +322,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
                     Builder(
                       builder: (context) => InkWell(
                         onTap: () {
-                          return Navigator.of(context).pop();
+                          UsefulElements.safePop(context);
                         },
                         child: Container(
                           decoration: BoxDecorations.buildCircularButtonDecoration_1(),
@@ -1048,6 +1059,12 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
                     enableRotation: true,
                     heroAttributes: const PhotoViewHeroAttributes(tag: "someTag"),
                     imageProvider: NetworkImage(path),
+                    errorBuilder: (_, __, ___) => Center(
+                      child: Image.asset(
+                        'assets/placeholder_rectangle.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
                   ),
                   Align(
                     alignment: Alignment.topRight,
@@ -1177,6 +1194,10 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
                             placeholder: 'assets/placeholder.png',
                             image: _productImageList[index],
                             fit: BoxFit.contain,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                       ),
@@ -1198,6 +1219,10 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
                   placeholder: 'assets/placeholder_rectangle.png',
                   image: _productImageList[_currentImage],
                   fit: BoxFit.scaleDown,
+                  imageErrorBuilder: (_, __, ___) => Image.asset(
+                    'assets/placeholder_rectangle.png',
+                    fit: BoxFit.scaleDown,
+                  ),
                 ),
               ),
             ),
@@ -1250,6 +1275,10 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails> with Ticker
                           placeholder: 'assets/placeholder_rectangle.png',
                           image: i,
                           fit: BoxFit.fitHeight,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder_rectangle.png',
+                            fit: BoxFit.fitHeight,
+                          ),
                         ),
                       ),
                     ),

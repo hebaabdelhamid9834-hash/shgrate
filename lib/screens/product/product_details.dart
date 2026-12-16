@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/quantity_input.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/product_details_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/color_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
@@ -52,8 +55,10 @@ class ProductDetails extends StatefulWidget {
   _ProductDetailsState createState() => _ProductDetailsState();
 }
 
-class _ProductDetailsState extends State<ProductDetails> with TickerProviderStateMixin {
+class _ProductDetailsState extends State<ProductDetails>
+    with TickerProviderStateMixin, SafeSetStateMixin<ProductDetails> {
   bool _showCopied = false;
+  Timer? _copyTimer;
   String? _appbarPriceString = ". . .";
   int _currentImage = 0;
   final ScrollController _mainScrollController = ScrollController(
@@ -73,7 +78,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
   double webViewHeight = 130.0;
 
   final CarouselSliderController _carouselController = CarouselSliderController();
-  late BuildContext loadingcontext;
+  BuildContext? loadingcontext;
 
   //init values
 
@@ -122,6 +127,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
     ).animate(_ColorAnimationController);
 
     _mainScrollController.addListener(() {
+      if (!mounted || !_mainScrollController.hasClients) return;
       _scrollPosition = _mainScrollController.position.pixels;
 
       if (_mainScrollController.position.userScrollDirection == ScrollDirection.forward) {
@@ -146,15 +152,19 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
     super.initState();
   }
 
-  // @override
-  // void dispose() {
-  //   _mainScrollController.dispose();
-  //   _variantScrollController.dispose();
-  //   _imageScrollController.dispose();
-  //   _colorScrollController.dispose();
-  //   _ColorAnimationController.dispose();
-  //   super.dispose();
-  // }
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    _mainScrollController.dispose();
+    _variantScrollController.dispose();
+    _imageScrollController.dispose();
+    _colorScrollController.dispose();
+    _ColorAnimationController.dispose();
+    sellerChatTitleController.dispose();
+    sellerChatMessageController.dispose();
+    quantityText.dispose();
+    super.dispose();
+  }
 
   void fetchAll() {
     fetchProductDetails();
@@ -170,6 +180,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
       slug: widget.slug,
       userId: user_id.$,
     );
+    if (!mounted) return;
 
     if (productDetailsResponse.detailed_products!.isNotEmpty) {
       _productDetails = productDetailsResponse.detailed_products![0];
@@ -185,6 +196,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
         contentName: _productDetails!.name ?? widget.slug,
         price: double.tryParse(_productDetails!.calculable_price.toString()) ?? 0,
       );
+      if (!mounted) return;
     }
 
     setState(() {});
@@ -192,6 +204,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
 
   Future<void> fetchRelatedProducts() async {
     var relatedProductResponse = await ProductRepository().getFrequentlyBoughProducts(slug: widget.slug);
+    if (!mounted) return;
     _relatedProducts.addAll(relatedProductResponse.products!);
     _relatedProductInit = true;
 
@@ -200,6 +213,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
 
   Future<void> fetchTopProducts() async {
     var topProductResponse = await ProductRepository().getTopFromThisSellerProducts(slug: widget.slug);
+    if (!mounted) return;
     _topProducts.addAll(topProductResponse.products!);
     _topProductInit = true;
   }
@@ -249,6 +263,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
 
   Future<void> fetchWishListCheckInfo() async {
     var wishListCheckResponse = await WishListRepository().isProductInUserWishList(product_slug: widget.slug);
+    if (!mounted) return;
 
     if (wishListCheckResponse.is_in_wishlist != null) {
       _isInWishList = wishListCheckResponse.is_in_wishlist!;
@@ -263,6 +278,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
     var wishListCheckResponse = await WishListRepository().add(
       product_slug: widget.slug,
     );
+    if (!mounted) return;
 
     //print("p&u:" + widget.slug.toString() + " | " + _user_id.toString());
     _isInWishList = wishListCheckResponse.is_in_wishlist;
@@ -273,6 +289,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
     var wishListCheckResponse = await WishListRepository().remove(
       product_slug: widget.slug,
     );
+    if (!mounted) return;
 
     //print("p&u:" + widget.slug.toString() + " | " + _user_id.toString());
     _isInWishList = wishListCheckResponse.is_in_wishlist;
@@ -311,6 +328,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
       variants: _choiceString,
       qty: _quantity,
     );
+    if (!mounted || _productDetails == null) return;
     _stock = variantResponse.variantData!.stock;
     _stock_txt = variantResponse.variantData!.stockTxt;
     if (_quantity! > _stock!) {
@@ -376,15 +394,15 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
     fetchAndSetVariantWiseInfo();
   }
 
-  void onPressAddToCart(context, snackbar) {
-    addToCart(mode: "add_to_cart", context: context, snackbar: snackbar);
+  void onPressAddToCart(BuildContext context) {
+    addToCart(mode: "add_to_cart", context: context);
   }
 
-  void onPressBuyNow(context) {
+  void onPressBuyNow(BuildContext context) {
     addToCart(mode: "buy_now", context: context);
   }
 
-  Future<void> addToCart({mode, BuildContext? context, snackbar}) async {
+  Future<void> addToCart({mode, BuildContext? context}) async {
     if (_productDetails == null) {
       if (context != null) {
         ToastComponent.showDialog(AppLocalizations.of(context).product_details_not_loaded_yet);
@@ -427,12 +445,27 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
         price: (double.tryParse(_singlePrice.toString()) ?? 0) * (_quantity ?? 1),
         quantity: _quantity ?? 1,
       );
-      Provider.of<CartCounter>(context!, listen: false).getCount();
+      if (context == null || !context.mounted) return;
+      Provider.of<CartCounter>(context, listen: false).getCount();
 
       if (mode == "add_to_cart") {
-        if (snackbar != null) {
-          ScaffoldMessenger.of(context).showSnackBar(snackbar);
-        }
+        AppSnackBar.cart(
+          AppLocalizations.of(context).added_to_cart,
+          context: context,
+          actionLabel: AppLocalizations.of(context).show_cart_all_capital,
+          onAction: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) {
+                  return Cart(has_bottomnav: false);
+                },
+              ),
+            ).then((value) {
+              onPopped(value);
+            });
+          },
+        );
         reset();
         fetchAll();
       } else if (mode == 'buy_now') {
@@ -451,16 +484,20 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
   }
 
   Future<void> onPopped(value) async {
+    if (!mounted) return;
     reset();
     fetchAll();
   }
 
-  void onCopyTap(setState) {
-    setState(() {
+  void onCopyTap(StateSetter dialogSetState, BuildContext dialogContext) {
+    if (!mounted || !dialogContext.mounted) return;
+    dialogSetState(() {
       _showCopied = true;
     });
-    Timer timer = Timer(Duration(seconds: 3), () {
-      setState(() {
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !dialogContext.mounted) return;
+      dialogSetState(() {
         _showCopied = false;
       });
     });
@@ -469,7 +506,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
   Future onPressShare(context) {
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, StateSetter setState) {
             return Directionality(
@@ -522,19 +559,16 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                             ],
                           ),
                           onPressed: () {
-                            onCopyTap(setState);
+                            onCopyTap(setState, dialogContext);
                             Clipboard.setData(
                               ClipboardData(text: _productDetails!.link ?? ""),
-                            );
-                            Clipboard.setData(
-                              ClipboardData(text: _productDetails!.link!),
                             ).then((_) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("تم نسخ الرابط"),
-                                  behavior: SnackBarBehavior.floating,
-                                  duration: Duration(milliseconds: 300),
-                                ),
+                              if (!context.mounted) return;
+                              AppSnackBar.success(
+                                "تم نسخ الرابط",
+                                context: context,
+                                icon: Icons.link_rounded,
+                                duration: const Duration(seconds: 2),
                               );
                             });
                           },
@@ -605,7 +639,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                       ),
                     ),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).pop();
+                      UsefulElements.safePop(dialogContext);
                     },
                   ),
                 ],
@@ -620,7 +654,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
   Future onTapSellerChat() {
     return showDialog(
       context: context,
-      builder: (_) => Directionality(
+      builder: (BuildContext dialogContext) => Directionality(
         textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
         child: AlertDialog(
           backgroundColor: Colors.white,
@@ -772,7 +806,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                       ),
                     ),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).pop();
+                      UsefulElements.safePop(dialogContext);
                     },
                   ),
                 ),
@@ -794,7 +828,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                       ),
                     ),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).pop();
+                      UsefulElements.safePop(dialogContext);
                       onPressSendMessage();
                     },
                   ),
@@ -836,7 +870,6 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
       showLoginWarning();
       return;
     }
-    loading();
     var title = sellerChatTitleController.text.toString();
     var message = sellerChatMessageController.text.toString();
 
@@ -847,13 +880,24 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
       return;
     }
 
-    var conversationCreateResponse = await ChatRepository().getCreateConversationResponse(
-      product_id: _productDetails!.id,
-      title: title,
-      message: message,
-    );
+    loading();
 
-    Navigator.of(loadingcontext).pop();
+    final dynamic conversationCreateResponse;
+    try {
+      conversationCreateResponse = await ChatRepository().getCreateConversationResponse(
+        product_id: _productDetails!.id,
+        title: title,
+        message: message,
+      );
+    } finally {
+      final dialogCtx = loadingcontext;
+      loadingcontext = null;
+      if (dialogCtx != null) {
+        UsefulElements.safePop(dialogCtx);
+      }
+    }
+
+    if (!mounted) return;
 
     if (conversationCreateResponse.result == false) {
       ToastComponent.showDialog(
@@ -886,38 +930,13 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
   @override
   Widget build(BuildContext context) {
     final double statusBarHeight = MediaQuery.of(context).padding.top;
-    SnackBar addedToCartSnackbar = SnackBar(
-      content: Text(
-        AppLocalizations.of(context).added_to_cart,
-        style: TextStyle(color: MyTheme.font_grey),
-      ),
-      backgroundColor: MyTheme.soft_accent_color,
-      duration: const Duration(seconds: 3),
-      action: SnackBarAction(
-        label: AppLocalizations.of(context).show_cart_all_capital,
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) {
-                return Cart(has_bottomnav: false);
-              },
-            ),
-          ).then((value) {
-            onPopped(value);
-          });
-        },
-        textColor: MyTheme.accent_color,
-        disabledTextColor: Colors.grey,
-      ),
-    );
 
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         extendBody: true,
         backgroundColor: MyTheme.mainColor,
-        bottomNavigationBar: buildBottomAppBar(context, addedToCartSnackbar),
+        bottomNavigationBar: buildBottomAppBar(context),
         body: SafeArea(
           bottom: false,
           child: RefreshIndicator(
@@ -956,7 +975,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                     child: InkWell(
                       borderRadius: BorderRadius.circular(22),
                       onTap: () {
-                        Navigator.of(context).pop();
+                        UsefulElements.safePop(context);
                       },
                       child: TappableIconWidget(
                         icon: Icons.arrow_back_rounded,
@@ -2206,7 +2225,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: SizedBox(
@@ -2240,7 +2259,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
   }
 
   // MODIFIED: This method now checks the stock and displays the appropriate buttons.
-  Widget buildBottomAppBar(BuildContext context, addedToCartSnackbar) {
+  Widget buildBottomAppBar(BuildContext context) {
     final bool isOutOfStock =
         _productDetails != null && _stock != null && _stock! <= 0;
 
@@ -2301,7 +2320,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                           borderRadius: BorderRadius.circular(14.0),
                           onTap: () {
                             HapticFeedback.lightImpact();
-                            onPressAddToCart(context, addedToCartSnackbar);
+                            onPressAddToCart(context);
                           },
                           child: Container(
                             height: 52,
@@ -2896,6 +2915,10 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                             placeholder: 'assets/placeholder.png',
                             image: _productImageList[index],
                             fit: BoxFit.contain,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                       ),
@@ -2917,6 +2940,10 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                   placeholder: 'assets/placeholder_rectangle.png',
                   image: _productImageList[_currentImage],
                   fit: BoxFit.scaleDown,
+                  imageErrorBuilder: (_, __, ___) => Image.asset(
+                    'assets/placeholder_rectangle.png',
+                    fit: BoxFit.scaleDown,
+                  ),
                 ),
               ),
             ),
@@ -2928,7 +2955,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
 
   Future openPhotoDialog(BuildContext context, path) => showDialog(
         context: context,
-        builder: (BuildContext context) {
+        builder: (BuildContext dialogContext) {
           return Dialog(
             child: Stack(
               children: [
@@ -2936,6 +2963,12 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                   enableRotation: true,
                   heroAttributes: const PhotoViewHeroAttributes(tag: "someTag"),
                   imageProvider: NetworkImage(path),
+                  errorBuilder: (_, __, ___) => Center(
+                    child: Image.asset(
+                      'assets/placeholder_rectangle.png',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
                 Align(
                   alignment: Alignment.topRight,
@@ -2956,7 +2989,7 @@ class _ProductDetailsState extends State<ProductDetails> with TickerProviderStat
                     child: IconButton(
                       icon: Icon(Icons.clear, color: MyTheme.white),
                       onPressed: () {
-                        Navigator.of(context, rootNavigator: true).pop();
+                        UsefulElements.safePop(dialogContext);
                       },
                     ),
                   ),

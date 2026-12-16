@@ -13,6 +13,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class BkashScreen extends StatefulWidget {
   double? amount;
@@ -33,7 +34,7 @@ class BkashScreen extends StatefulWidget {
   _BkashScreenState createState() => _BkashScreenState();
 }
 
-class _BkashScreenState extends State<BkashScreen> {
+class _BkashScreenState extends State<BkashScreen> with SafeSetStateMixin<BkashScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
   String? _initial_url = "";

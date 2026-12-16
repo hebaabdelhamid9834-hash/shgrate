@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
-import 'package:active_ecommerce_cms_demo_app/main.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/bottom_appbar_index.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/cart_counter.dart';
@@ -10,10 +9,12 @@ import 'package:active_ecommerce_cms_demo_app/screens/auth/login.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/category_list_n_product/category_list.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/checkout/cart.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/home.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
 import 'package:badges/badges.dart' as badges;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Main extends StatefulWidget {
   Main({super.key, go_back = true});
@@ -23,9 +24,10 @@ class Main extends StatefulWidget {
   _MainState createState() => _MainState();
 }
 
-class _MainState extends State<Main> {
+class _MainState extends State<Main> with SafeSetStateMixin<Main>{
   int _currentIndex = 0;
   int _cartVisitCount = 0;
+  int _profileVisitCount = 0;
   final ValueNotifier<int> _homeScrollToTopTrigger = ValueNotifier<int>(0);
   late final Widget _homeTab;
   late final Widget _categoriesTab;
@@ -57,13 +59,12 @@ class _MainState extends State<Main> {
       return;
     }
 
-    if (i == 3) {
-      routes.push("/dashboard");
-      return;
-    }
     setState(() {
       if (i == 2 && _currentIndex != 2) {
         _cartVisitCount++;
+      }
+      if (i == 3 && _currentIndex != 3) {
+        _profileVisitCount++;
       }
       _currentIndex = i;
     });
@@ -226,7 +227,13 @@ class _MainState extends State<Main> {
                       counter: counter,
                     )
                   : const SizedBox.shrink(),
-              const SizedBox.shrink(),
+              _currentIndex == 3
+                  ? Profile(
+                      key: ValueKey(_profileVisitCount),
+                      has_bottomnav: true,
+                      show_back_button: false,
+                    )
+                  : const SizedBox.shrink(),
             ],
           ),
           bottomNavigationBar: SafeArea(

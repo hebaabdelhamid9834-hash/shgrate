@@ -34,9 +34,8 @@ class NotificationRepository {
   }
 
   Future<CommonResponse> notificationBulkDelete(notificationIds) async {
-    var postBody = jsonEncode({"notification_ids": "$notificationIds"});
+    var postBody = jsonEncode({"notification_ids": notificationIds});
 
-    print(postBody);
     String url = ("${AppConfig.BASE_URL}/notifications/bulk-delete");
     Map<String, String> header = commonHeader;
     header.addAll(authHeader);

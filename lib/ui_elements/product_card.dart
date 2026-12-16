@@ -38,6 +38,19 @@ class ProductCard extends StatefulWidget {
 }
 
 class _ProductCardState extends State<ProductCard> {
+  bool _hasValidImageUrl(String? url) {
+    final trimmed = (url ?? '').trim();
+    if (trimmed.isEmpty) return false;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return false;
+    }
+    final normalized = trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+    if (normalized.endsWith('/public')) return false;
+    return Uri.tryParse(trimmed) != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     debugPrint('Wholesale status: ${widget.isWholesale}'); // Debug print to check wholesale status
@@ -65,11 +78,20 @@ class _ProductCardState extends State<ProductCard> {
                       child: ClipRRect(
                         clipBehavior: Clip.hardEdge,
                         borderRadius: BorderRadius.circular(10),
-                        child: FadeInImage.assetNetwork(
-                          placeholder: 'assets/placeholder.png',
-                          image: widget.image ?? 'assets/placeholder.png',
-                          fit: BoxFit.cover,
-                        ),
+                        child: _hasValidImageUrl(widget.image)
+                            ? FadeInImage.assetNetwork(
+                                placeholder: 'assets/placeholder.png',
+                                image: widget.image!.trim(),
+                                fit: BoxFit.cover,
+                                imageErrorBuilder: (_, __, ___) => Image.asset(
+                                  'assets/placeholder.png',
+                                  fit: BoxFit.cover,
+                                ),
+                              )
+                            : Image.asset(
+                                'assets/placeholder.png',
+                                fit: BoxFit.cover,
+                              ),
                       ),
                     ),
                     //    if (whole_sale_addon_installed.$ && widget.isWholesale !)

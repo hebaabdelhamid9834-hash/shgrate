@@ -2,8 +2,10 @@ import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:photo_view/photo_view.dart';
 
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 // ignore: must_be_immutable
 class ProductSliderImageWidget extends StatefulWidget {
@@ -22,7 +24,7 @@ class ProductSliderImageWidget extends StatefulWidget {
       _ProductSliderImageWidgetState();
 }
 
-class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
+class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> with SafeSetStateMixin<ProductSliderImageWidget>{
   int _activeIndex = 0;
 
   @override
@@ -316,7 +318,7 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
 
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return Dialog(
@@ -341,6 +343,12 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
                         enableRotation: true,
                         imageProvider:
                             NetworkImage(galleryImages[index].toString()),
+                        errorBuilder: (_, __, ___) => Center(
+                          child: Image.asset(
+                            'assets/placeholder_rectangle.png',
+                            fit: BoxFit.contain,
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -380,7 +388,7 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
                             child: InkWell(
                               customBorder: const CircleBorder(),
                               onTap: () {
-                                Navigator.of(context, rootNavigator: true).pop();
+                                UsefulElements.safePop(dialogContext);
                               },
                               child: const SizedBox(
                                 width: 44,
@@ -443,6 +451,11 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
                                         child: Image.network(
                                           galleryImages[index].toString(),
                                           fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) =>
+                                              Image.asset(
+                                            'assets/placeholder.png',
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                     ),

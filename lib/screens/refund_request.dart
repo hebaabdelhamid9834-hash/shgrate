@@ -8,6 +8,7 @@ import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/refund_request_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class RefundRequest extends StatefulWidget {
   const RefundRequest({super.key});
@@ -16,7 +17,7 @@ class RefundRequest extends StatefulWidget {
   _RefundRequestState createState() => _RefundRequestState();
 }
 
-class _RefundRequestState extends State<RefundRequest> {
+class _RefundRequestState extends State<RefundRequest> with SafeSetStateMixin<RefundRequest>{
   final ScrollController _xcrollController = ScrollController();
   List<dynamic> _list = [];
   List<dynamic> _converted_ids = [];
@@ -44,6 +45,12 @@ class _RefundRequestState extends State<RefundRequest> {
         fetchData();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _xcrollController.dispose();
+    super.dispose();
   }
 
   fetchData() async {
@@ -135,12 +142,7 @@ class _RefundRequestState extends State<RefundRequest> {
       backgroundColor: MyTheme.mainColor,
       scrolledUnderElevation: 0.0,
       centerTitle: false,
-      leading: Builder(
-        builder: (context) => IconButton(
-          icon: UsefulElements.backButton(context),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
+      leading: UsefulElements.backButton(context),
       title: Text(
         AppLocalizations.of(context).refund_status_ucf,
         style: TextStyle(

@@ -2,6 +2,7 @@ import 'package:active_ecommerce_cms_demo_app/app_config.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class HtmlContentWebView extends StatefulWidget {
   HtmlContentWebView({super.key, required this.html});
@@ -11,7 +12,7 @@ class HtmlContentWebView extends StatefulWidget {
   State<HtmlContentWebView> createState() => _HtmlContentWebViewState();
 }
 
-class _HtmlContentWebViewState extends State<HtmlContentWebView> {
+class _HtmlContentWebViewState extends State<HtmlContentWebView> with SafeSetStateMixin<HtmlContentWebView>{
   WebViewController viewController = WebViewController();
   double webViewHeight = 100.0;
 

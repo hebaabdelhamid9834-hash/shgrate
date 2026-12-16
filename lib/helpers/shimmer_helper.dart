@@ -66,7 +66,7 @@ class ShimmerHelper {
     );
   }
 
-  buildListShimmer({item_count = 10, item_height = 100.0}) {
+  buildListShimmer({int item_count = 10, num item_height = 100.0}) {
     return ListView.builder(
       itemCount: item_count,
       scrollDirection: Axis.vertical,
@@ -76,7 +76,7 @@ class ShimmerHelper {
         return Padding(
           padding: const EdgeInsets.only(
               top: 0.0, left: 16.0, right: 16.0, bottom: 16.0),
-          child: ShimmerHelper().buildBasicShimmer(height: item_height),
+          child: ShimmerHelper().buildBasicShimmer(height: item_height.toDouble()),
         );
       },
     );
@@ -157,12 +157,12 @@ class ShimmerHelper {
   }
 
   buildHorizontalGridShimmerWithAxisCount(
-      {item_count = 10,
+      {int item_count = 10,
       int crossAxisCount = 2,
-      crossAxisSpacing = 10.0,
-      mainAxisSpacing = 10.0,
-      mainAxisExtent = 100.0,
-      controller}) {
+      num crossAxisSpacing = 10.0,
+      num mainAxisSpacing = 10.0,
+      num mainAxisExtent = 100.0,
+      ScrollController? controller}) {
     return GridView.builder(
         padding: const EdgeInsets.all(16),
         scrollDirection: Axis.horizontal,
@@ -170,9 +170,9 @@ class ShimmerHelper {
         itemCount: item_count,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            crossAxisSpacing: crossAxisSpacing,
-            mainAxisSpacing: 10,
-            mainAxisExtent: mainAxisExtent),
+            crossAxisSpacing: crossAxisSpacing.toDouble(),
+            mainAxisSpacing: mainAxisSpacing.toDouble(),
+            mainAxisExtent: mainAxisExtent.toDouble()),
         itemBuilder: (context, index) {
           return Shimmer.fromColors(
             baseColor: MyTheme.shimmer_base,

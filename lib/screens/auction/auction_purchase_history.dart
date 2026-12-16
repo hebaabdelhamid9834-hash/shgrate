@@ -12,6 +12,7 @@ import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/auction_products_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/orders/order_details.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PaymentStatus {
   String option_key;
@@ -66,7 +67,7 @@ class AuctionPurchaseHistory extends StatefulWidget {
   State<AuctionPurchaseHistory> createState() => _AuctionPurchaseHistoryState();
 }
 
-class _AuctionPurchaseHistoryState extends State<AuctionPurchaseHistory> {
+class _AuctionPurchaseHistoryState extends State<AuctionPurchaseHistory> with SafeSetStateMixin<AuctionPurchaseHistory>{
   final ScrollController _scrollController = ScrollController(initialScrollOffset: 0);
   int _page = 1;
   bool _isDataFetch = false;
@@ -201,6 +202,12 @@ class _AuctionPurchaseHistoryState extends State<AuctionPurchaseHistory> {
     scrollControllerPosition();
     fetchAll();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override

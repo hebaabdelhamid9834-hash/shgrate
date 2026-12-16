@@ -15,6 +15,7 @@ import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class MyFatooraScreen extends StatefulWidget {
   double? amount;
@@ -35,7 +36,7 @@ class MyFatooraScreen extends StatefulWidget {
   _MyFatooraScreenState createState() => _MyFatooraScreenState();
 }
 
-class _MyFatooraScreenState extends State<MyFatooraScreen> {
+class _MyFatooraScreenState extends State<MyFatooraScreen> with SafeSetStateMixin<MyFatooraScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
   final WebViewController _webViewController = WebViewController();

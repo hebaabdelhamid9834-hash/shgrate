@@ -13,6 +13,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class PaypalScreen extends StatefulWidget {
   double? amount;
@@ -34,7 +35,7 @@ class PaypalScreen extends StatefulWidget {
   _PaypalScreenState createState() => _PaypalScreenState();
 }
 
-class _PaypalScreenState extends State<PaypalScreen> {
+class _PaypalScreenState extends State<PaypalScreen> with SafeSetStateMixin<PaypalScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
   String? _initial_url = "";

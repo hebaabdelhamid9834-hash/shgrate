@@ -12,6 +12,7 @@ import 'package:active_ecommerce_cms_demo_app/screens/product/digital_product_de
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class DigitalProducts extends StatefulWidget {
   const DigitalProducts({super.key});
@@ -20,7 +21,7 @@ class DigitalProducts extends StatefulWidget {
   _DigitalProductsState createState() => _DigitalProductsState();
 }
 
-class _DigitalProductsState extends State<DigitalProducts> {
+class _DigitalProductsState extends State<DigitalProducts> with SafeSetStateMixin<DigitalProducts>{
   final ScrollController _mainScrollController = ScrollController();
   final ScrollController _xcrollController = ScrollController();
 
@@ -224,7 +225,7 @@ class DigitalProductCard extends StatefulWidget {
   _DigitalProductCardState createState() => _DigitalProductCardState();
 }
 
-class _DigitalProductCardState extends State<DigitalProductCard> {
+class _DigitalProductCardState extends State<DigitalProductCard> with SafeSetStateMixin<DigitalProductCard>{
   @override
   Widget build(BuildContext context) {
     debugPrint(
@@ -259,6 +260,10 @@ class _DigitalProductCardState extends State<DigitalProductCard> {
                             placeholder: 'assets/placeholder.png',
                             image: widget.image ?? 'assets/placeholder.png',
                             fit: BoxFit.cover,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       ),

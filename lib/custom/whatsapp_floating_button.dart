@@ -1,4 +1,5 @@
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
 import 'package:active_ecommerce_cms_demo_app/services/analytics_tracker_service.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,10 @@ class WhatsAppFloatingButton extends StatelessWidget {
   /// Tracks route names pushed via Navigator.push / GoRouter.
   static final ValueNotifier<String?> activeRouteNameNotifier =
       ValueNotifier<String?>(null);
+
+  /// Allows screens with tall bottom bars (such as Cart) to shift the button up smoothly.
+  static final ValueNotifier<double> extraBottomOffsetNotifier =
+      ValueNotifier<double>(0.0);
 
   static bool shouldHideForRoute(String? path) {
     if (path == null || path.isEmpty) return false;
@@ -39,14 +44,16 @@ class WhatsAppFloatingButton extends StatelessWidget {
       );
 
       if (!opened && context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('WhatsApp is not available on this device.')),
+        AppSnackBar.error(
+          'WhatsApp is not available on this device.',
+          context: context,
         );
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('Unable to open WhatsApp.')),
+        AppSnackBar.error(
+          'Unable to open WhatsApp.',
+          context: context,
         );
       }
     }

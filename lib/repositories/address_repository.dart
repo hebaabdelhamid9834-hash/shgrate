@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:flutter/foundation.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/address_add_response.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/address_delete_response.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/address_make_default_response.dart';
@@ -195,11 +197,10 @@ class AddressRepository {
 
   }
 
-  Future<dynamic> getShippingCostResponse({shipping_type = ""}) async {
-    // var post_body = jsonEncode({"seller_list": shipping_type});
+  Future<ShippingCostResponse> getShippingCostResponse({shipping_type = ""}) async {
     String postBody;
 
-    String url = ("${AppConfig.BASE_URL}/shipping_cost");
+    final String url = "${AppConfig.BASE_URL}/shipping_cost";
     if (guest_checkout_status.$ && !is_logged_in.$) {
       postBody = jsonEncode(
           {"temp_user_id": temp_user_id.$, "seller_list": shipping_type});
@@ -207,17 +208,43 @@ class AddressRepository {
       postBody =
           jsonEncode({"user_id": user_id.$, "seller_list": shipping_type});
     }
-    final response = await ApiRequest.post(
-        url: url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
-        },
-        body: postBody,
-        middleware: BannedUser());
-    print('cost respond-------$shipping_type');
-    return shippingCostResponseFromJson(response.body);
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await ApiRequest.post(
+          url: url,
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer ${access_token.$}",
+            "App-Language": app_language.$ ?? 'ar',
+          },
+          body: postBody,
+          middleware: BannedUser(),
+        ).timeout(const Duration(seconds: 20));
+
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          debugPrint('cost respond-------$shipping_type');
+          return shippingCostResponseFromJson(response.body);
+        }
+
+        debugPrint(
+            'Shipping cost HTTP ${response.statusCode}: ${response.body}');
+      } catch (e) {
+        debugPrint(
+            'Shipping cost request failed (attempt ${attempt + 1}): $e');
+        if (attempt == 0) {
+          await Future.delayed(const Duration(milliseconds: 600));
+          continue;
+        }
+      }
+      break;
+    }
+
+    return ShippingCostResponse(
+      result: false,
+      value: 0.0,
+      value_string: "0.0",
+    );
   }
 
   Future<dynamic> getAddressUpdateInCartResponse(

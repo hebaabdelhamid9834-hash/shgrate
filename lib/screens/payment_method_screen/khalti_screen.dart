@@ -15,6 +15,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class KhaltiScreen extends StatefulWidget {
   double? amount;
@@ -35,7 +36,7 @@ class KhaltiScreen extends StatefulWidget {
   _KhaltiScreenState createState() => _KhaltiScreenState();
 }
 
-class _KhaltiScreenState extends State<KhaltiScreen> {
+class _KhaltiScreenState extends State<KhaltiScreen> with SafeSetStateMixin<KhaltiScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

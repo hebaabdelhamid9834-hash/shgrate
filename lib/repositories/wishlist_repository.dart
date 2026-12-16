@@ -30,7 +30,7 @@ class WishListRepository {
         url: url,
         headers: {
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
     return wishlistDeleteResponseFromJson(response.body);
@@ -43,7 +43,7 @@ class WishListRepository {
         url: url,
         headers: {
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
     return wishListChekResponseFromJson(response.body);
@@ -55,7 +55,7 @@ class WishListRepository {
         url: url,
         headers: {
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
     return wishListChekResponseFromJson(response.body);
@@ -68,7 +68,7 @@ class WishListRepository {
         url: url,
         headers: {
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
 

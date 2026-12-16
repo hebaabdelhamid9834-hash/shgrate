@@ -366,6 +366,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/payment_repository.dart';
@@ -377,6 +378,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class CybersourceScreen extends StatefulWidget {
   final double? amount;
@@ -398,7 +400,7 @@ class CybersourceScreen extends StatefulWidget {
   State<CybersourceScreen> createState() => _CybersourceScreenState();
 }
 
-class _CybersourceScreenState extends State<CybersourceScreen> {
+class _CybersourceScreenState extends State<CybersourceScreen> with SafeSetStateMixin<CybersourceScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
   bool _isLoading = true;
@@ -575,14 +577,14 @@ class _CybersourceScreenState extends State<CybersourceScreen> {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => targetScreen),
-      (Route<dynamic> route) => false,
+      (Route<dynamic> route) => route.isFirst,
     );
   }
 
   void _showErrorAndClose(String message) {
     ToastComponent.showDialog(message);
     if (mounted) {
-      Navigator.of(context).pop();
+      UsefulElements.safePop(context);
     }
   }
 
@@ -613,7 +615,7 @@ class _CybersourceScreenState extends State<CybersourceScreen> {
             ),
             SizedBox(height: 24),
             ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => UsefulElements.safePop(context),
               child: Text('رجوع'),
             ),
           ],
@@ -664,18 +666,18 @@ class _CybersourceScreenState extends State<CybersourceScreen> {
           if (!_paymentCompleted) {
             showDialog(
               context: context,
-              builder: (context) => AlertDialog(
+              builder: (dialogContext) => AlertDialog(
                 title: Text("إلغاء الدفع؟"),
                 content: Text("متأكد إنك تبي تلغي عملية الدفع؟"),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () => UsefulElements.safePop(dialogContext),
                     child: Text("لا"),
                   ),
                   TextButton(
                     onPressed: () {
-                      Navigator.of(context).pop();
-                      Navigator.of(context).pop();
+                      UsefulElements.safePop(dialogContext);
+                      UsefulElements.safePop(context);
                     },
                     child: Text("نعم"),
                   ),
@@ -683,7 +685,7 @@ class _CybersourceScreenState extends State<CybersourceScreen> {
               ),
             );
           } else {
-            Navigator.of(context).pop();
+            UsefulElements.safePop(context);
           }
         },
       ),

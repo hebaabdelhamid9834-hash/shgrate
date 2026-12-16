@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class IyzicoScreen extends StatefulWidget {
   double? amount;
@@ -34,7 +35,7 @@ class IyzicoScreen extends StatefulWidget {
   _IyzicoScreenState createState() => _IyzicoScreenState();
 }
 
-class _IyzicoScreenState extends State<IyzicoScreen> {
+class _IyzicoScreenState extends State<IyzicoScreen> with SafeSetStateMixin<IyzicoScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

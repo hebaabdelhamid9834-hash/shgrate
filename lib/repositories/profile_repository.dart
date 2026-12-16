@@ -17,7 +17,7 @@ class ProfileRepository {
       url: url,
       headers: {
         "Authorization": "Bearer ${access_token.$}",
-        "App-Language": app_language.$!,
+        "App-Language": app_language.$ ?? 'ar',
       },
     );
 
@@ -31,7 +31,7 @@ class ProfileRepository {
         headers: {
           "Content-Type": "application/json",
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: post_body);
 
@@ -47,7 +47,7 @@ class ProfileRepository {
         headers: {
           "Content-Type": "application/json",
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: postBody);
 
@@ -64,7 +64,7 @@ class ProfileRepository {
         headers: {
           "Content-Type": "application/json",
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: postBody);
 
@@ -79,7 +79,7 @@ class ProfileRepository {
         url: url,
         headers: {
           "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: '');
 
@@ -91,7 +91,7 @@ class ProfileRepository {
 
     final response = await ApiRequest.get(url: url, headers: {
       "Authorization": "Bearer ${access_token.$}",
-      "App-Language": app_language.$!,
+      "App-Language": app_language.$ ?? 'ar',
     });
 
     return userInfoResponseFromJson(response.body);

@@ -64,6 +64,10 @@ class _ClassifiedAdsCardState extends State<ClassifiedAdsCard>
                           placeholder: 'assets/placeholder.png',
                           image: widget.image!,
                           fit: BoxFit.cover,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder.png',
+                            fit: BoxFit.cover,
+                          ),
                         ))),
               ),
               SizedBox(

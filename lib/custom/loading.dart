@@ -24,8 +24,13 @@ class Loading {
   }
 
   static close() {
-    if (Loading._context != null) {
-      Navigator.of(Loading._context!).pop();
+    final ctx = Loading._context;
+    Loading._context = null;
+    if (ctx != null && ctx.mounted) {
+      final navigator = Navigator.maybeOf(ctx);
+      if (navigator != null && navigator.canPop()) {
+        navigator.pop();
+      }
     }
   }
 

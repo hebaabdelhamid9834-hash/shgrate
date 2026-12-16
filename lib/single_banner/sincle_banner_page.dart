@@ -1,3 +1,4 @@
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -11,7 +12,8 @@ class PhotoWidget extends StatefulWidget {
   _PhotoWidgetState createState() => _PhotoWidgetState();
 }
 
-class _PhotoWidgetState extends State<PhotoWidget> {
+class _PhotoWidgetState extends State<PhotoWidget>
+    with SafeSetStateMixin<PhotoWidget> {
   bool _isLoading = true;
   bool _hasError = false;
 
@@ -25,13 +27,16 @@ class _PhotoWidgetState extends State<PhotoWidget> {
     try {
       await Provider.of<PhotoProvider>(context, listen: false).fetchPhotos();
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _hasError = true;
       });
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 

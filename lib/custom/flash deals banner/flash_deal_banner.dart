@@ -1,4 +1,5 @@
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/presenter/home_presenter.dart';
 import 'package:carousel_slider/carousel_slider.dart';
@@ -69,14 +70,12 @@ class FlashDealBanner extends StatelessWidget {
                     child: InkWell(
                       onTap: () {
                         // Null safety for URL and handle it properly
-                        var url = i.url?.split(AppConfig.DOMAIN_PATH).last;
-                        if (url != null && url.isNotEmpty) {
+                        var url = i.url?.split(AppConfig.DOMAIN_PATH).last.trim();
+                        if (url != null && url.startsWith('/')) {
                           final router = GoRouter.of(context);
                           router.go(url);
                         } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Invalid URL')),
-                          );
+                          AppSnackBar.warning('Invalid URL', context: context);
                         }
                       },
                       child: i.photo == null || (i.photo?.isEmpty ?? true)

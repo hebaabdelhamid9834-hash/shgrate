@@ -13,6 +13,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/profile.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class SslCommerzScreen extends StatefulWidget {
   double? amount;
@@ -33,7 +34,7 @@ class SslCommerzScreen extends StatefulWidget {
   _SslCommerzScreenState createState() => _SslCommerzScreenState();
 }
 
-class _SslCommerzScreenState extends State<SslCommerzScreen> {
+class _SslCommerzScreenState extends State<SslCommerzScreen> with SafeSetStateMixin<SslCommerzScreen>{
   int? _combined_order_id = 0;
   bool _order_init = false;
 

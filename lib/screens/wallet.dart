@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Wallet extends StatefulWidget {
   const Wallet({super.key, this.from_recharge = false});
@@ -23,7 +24,7 @@ class Wallet extends StatefulWidget {
   _WalletState createState() => _WalletState();
 }
 
-class _WalletState extends State<Wallet> {
+class _WalletState extends State<Wallet> with SafeSetStateMixin<Wallet>{
   final _amountValidator = RegExInputFormatter.withRegex(
     '^\$|^(0|([1-9][0-9]{0,}))(\\.[0-9]{0,})?\$',
   );
@@ -135,7 +136,7 @@ class _WalletState extends State<Wallet> {
   @override
   Widget build(BuildContext context) {
     return WillPopScope(
-      onWillPop: () {
+      onWillPop: () async {
         if (widget.from_recharge) {
           Navigator.push(
             context,
@@ -145,10 +146,9 @@ class _WalletState extends State<Wallet> {
               },
             ),
           );
-        } else {
-          Navigator.of(context).pop();
+          return false;
         }
-        return Future.delayed(Duration.zero);
+        return true;
       },
       child: Directionality(
         textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
@@ -208,7 +208,7 @@ class _WalletState extends State<Wallet> {
       centerTitle: false,
       leading: Builder(
         builder: (context) => IconButton(
-          icon: UsefulElements.backButton(context),
+          icon: UsefulElements.backIcon(context),
           onPressed: () {
             if (widget.from_recharge) {
               Navigator.push(
@@ -220,7 +220,7 @@ class _WalletState extends State<Wallet> {
                 ),
               );
             } else {
-              return Navigator.of(context).pop();
+              UsefulElements.safePop(context);
             }
           },
         ),

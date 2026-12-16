@@ -1,9 +1,12 @@
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/checkout_step_indicator.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/enum_classes.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/input_decorations.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/whatsapp_floating_button.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/file_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/customer_package_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/file_repository.dart';
@@ -13,37 +16,35 @@ import 'package:active_ecommerce_cms_demo_app/screens/orders/order_details.dart'
 import 'package:active_ecommerce_cms_demo_app/screens/package/packages.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/wallet.dart';
 import 'package:active_ecommerce_cms_demo_app/ui_elements/html_content_webview.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class OfflineScreen extends StatefulWidget {
-  int? order_id;
-  String? paymentInstruction;
-  String? paymentMethod;
-
-  PaymentFor? offLinePaymentFor;
-  int? offline_payment_id;
+  final int? order_id;
+  final String? paymentInstruction;
+  final String? paymentMethod;
+  final PaymentFor? offLinePaymentFor;
+  final int? offline_payment_id;
   final double? rechargeAmount;
-  var packageId;
+  final dynamic packageId;
 
-  OfflineScreen({
+  const OfflineScreen({
     super.key,
     this.order_id,
     this.paymentInstruction,
     this.offLinePaymentFor,
     this.offline_payment_id,
-    this.packageId = "0",
+    this.packageId = '0',
     this.paymentMethod,
     this.rechargeAmount,
   });
 
   @override
-  _OfflineState createState() => _OfflineState();
+  State<OfflineScreen> createState() => _OfflineState();
 }
 
-class _OfflineState extends State<OfflineScreen> {
+class _OfflineState extends State<OfflineScreen> with SafeSetStateMixin<OfflineScreen>{
   final ScrollController _mainScrollController = ScrollController();
 
   final TextEditingController _amountController = TextEditingController();
@@ -51,442 +52,499 @@ class _OfflineState extends State<OfflineScreen> {
   final TextEditingController _trxIdController = TextEditingController();
 
   final ImagePicker _picker = ImagePicker();
-  XFile? _photo_file;
-  String? _photo_path = "";
-  int? _photo_upload_id = 0;
-  late BuildContext loadingcontext;
+  XFile? _photoFile;
+  String? _photoPath = '';
+  int? _photoUploadId = 0;
+
+  bool _isSubmitting = false;
+  bool _isUploadingPhoto = false;
+  BuildContext? _loadingDialogContext;
+
+  @override
+  void initState() {
+    super.initState();
+    final amount = widget.rechargeAmount;
+    _amountController.text =
+        (amount != null && amount > 0) ? amount.toString() : '';
+  }
+
+  @override
+  void dispose() {
+    _mainScrollController.dispose();
+    _amountController.dispose();
+    _nameController.dispose();
+    _trxIdController.dispose();
+    super.dispose();
+  }
+
+  void _syncWhatsAppOffset() {
+    if (WhatsAppFloatingButton.extraBottomOffsetNotifier.value == 0.0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      WhatsAppFloatingButton.extraBottomOffsetNotifier.value = 0.0;
+    });
+  }
 
   Future<void> _onPageRefresh() async {
     reset();
   }
 
-  reset() {
+  void reset() {
     _amountController.clear();
     _nameController.clear();
     _trxIdController.clear();
-    _photo_path = "";
-    _photo_upload_id = 0;
+    _photoPath = '';
+    _photoUploadId = 0;
     setState(() {});
   }
 
-  onPressSubmit() async {
-    var amount = _amountController.text.toString();
-    var name = _nameController.text.toString();
-    var trxId = _trxIdController.text.toString();
+  void _closeLoadingDialog() {
+    final dialogCtx = _loadingDialogContext;
+    _loadingDialogContext = null;
+    if (dialogCtx != null && dialogCtx.mounted) {
+      Navigator.of(dialogCtx).pop();
+    }
+  }
 
-    if (amount == "" || name == "" || trxId == "") {
+  Future<void> onPressSubmit() async {
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+
+    final amount = _amountController.text.trim();
+    final name = _nameController.text.trim();
+    final trxId = _trxIdController.text.trim();
+
+    if (amount.isEmpty || name.isEmpty || trxId.isEmpty) {
       ToastComponent.showDialog(
-        AppLocalizations.of(
-          context,
-        )!
-            .amount_name_and_transaction_id_are_necessary,
+        AppLocalizations.of(context).amount_name_and_transaction_id_are_necessary,
       );
       return;
     }
 
-    if (_photo_path == "" || _photo_upload_id == 0) {
+    if ((_photoPath ?? '').isEmpty || _photoUploadId == 0) {
       ToastComponent.showDialog(
         AppLocalizations.of(context).photo_proof_is_necessary,
       );
       return;
     }
+
+    setState(() {
+      _isSubmitting = true;
+    });
     loading();
-    if (widget.offLinePaymentFor == PaymentFor.WalletRecharge) {
-      var submitResponse = await OfflineWalletRechargeRepository().getOfflineWalletRechargeResponse(
-        amount: amount,
-        name: name,
-        trx_id: trxId,
-        photo: _photo_upload_id,
-      );
-      Navigator.pop(loadingcontext);
-      if (submitResponse.result == false) {
-        ToastComponent.showDialog(submitResponse.message);
-      } else {
-        ToastComponent.showDialog(submitResponse.message);
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) {
-              return Wallet(from_recharge: true);
-            },
-          ),
-        );
-      }
-    } else if (widget.offLinePaymentFor == PaymentFor.ManualPayment) {
-      var submitResponse = await OfflinePaymentRepository().getOfflinePaymentSubmitResponse(
-        order_id: widget.order_id,
-        amount: amount,
-        name: name,
-        trx_id: trxId,
-        photo: _photo_upload_id,
-      );
-      Navigator.pop(loadingcontext);
-      if (submitResponse.result == false) {
-        ToastComponent.showDialog(submitResponse.message);
-      } else {
-        ToastComponent.showDialog(submitResponse.message);
 
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) {
-              return OrderDetails(id: widget.order_id, go_back: false);
-            },
-          ),
+    try {
+      if (widget.offLinePaymentFor == PaymentFor.WalletRecharge) {
+        final submitResponse = await OfflineWalletRechargeRepository()
+            .getOfflineWalletRechargeResponse(
+          amount: amount,
+          name: name,
+          trx_id: trxId,
+          photo: _photoUploadId,
         );
-      }
-    } else if (widget.offLinePaymentFor == PaymentFor.PackagePay) {
-      var submitResponse = await CustomerPackageRepository().offlinePackagePayment(
-        packageId: widget.packageId,
-        method: widget.paymentMethod,
-        trx_id: trxId,
-        photo: _photo_upload_id,
-      );
-      Navigator.pop(loadingcontext);
-      if (submitResponse.result == false) {
-        ToastComponent.showDialog(submitResponse.message);
-      } else {
-        ToastComponent.showDialog(submitResponse.message);
+        _closeLoadingDialog();
+        if (!mounted) return;
 
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) {
-              return UpdatePackage(goHome: true);
-            },
-          ),
+        ToastComponent.showDialog(submitResponse.message);
+        if (submitResponse.result == true) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => Wallet(from_recharge: true)),
+          );
+        }
+      } else if (widget.offLinePaymentFor == PaymentFor.ManualPayment) {
+        final submitResponse = await OfflinePaymentRepository()
+            .getOfflinePaymentSubmitResponse(
+          order_id: widget.order_id,
+          amount: amount,
+          name: name,
+          trx_id: trxId,
+          photo: _photoUploadId,
         );
+        _closeLoadingDialog();
+        if (!mounted) return;
+
+        ToastComponent.showDialog(submitResponse.message);
+        if (submitResponse.result == true) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) =>
+                  OrderDetails(id: widget.order_id, go_back: false),
+            ),
+          );
+        }
+      } else if (widget.offLinePaymentFor == PaymentFor.PackagePay) {
+        final submitResponse =
+            await CustomerPackageRepository().offlinePackagePayment(
+          packageId: widget.packageId,
+          method: widget.paymentMethod,
+          trx_id: trxId,
+          photo: _photoUploadId,
+        );
+        _closeLoadingDialog();
+        if (!mounted) return;
+
+        ToastComponent.showDialog(submitResponse.message);
+        if (submitResponse.result == true) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => UpdatePackage(goHome: true)),
+          );
+        }
+      } else {
+        _closeLoadingDialog();
+      }
+    } catch (_) {
+      _closeLoadingDialog();
+      if (mounted) {
+        ToastComponent.showDialog(LangText(context).local.network_error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
       }
     }
   }
 
-  onPickPhoto(context) async {
-    _photo_file = await _picker.pickImage(source: ImageSource.gallery);
+  Future<void> onPickPhoto(BuildContext context) async {
+    if (_isUploadingPhoto) return;
+    final l10n = AppLocalizations.of(context);
+    try {
+      _photoFile = await _picker.pickImage(source: ImageSource.gallery);
+      if (!mounted) return;
 
-    if (_photo_file == null) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).no_file_is_chosen,
+      if (_photoFile == null) {
+        ToastComponent.showDialog(
+          l10n.no_file_is_chosen,
+        );
+        return;
+      }
+
+      setState(() {
+        _isUploadingPhoto = true;
+      });
+
+      final String base64Image = FileHelper.getBase64FormateFile(_photoFile!.path);
+      final String fileName = _photoFile!.path.split('/').last;
+
+      final imageUpdateResponse =
+          await FileRepository().getSimpleImageUploadResponse(
+        base64Image,
+        fileName,
       );
-      return;
-    }
+      if (!mounted) return;
 
-    //return;
-    String base64Image = FileHelper.getBase64FormateFile(_photo_file!.path);
-    String fileName = _photo_file!.path.split("/").last;
+      if (imageUpdateResponse.result == false) {
+        ToastComponent.showDialog(imageUpdateResponse.message);
+        return;
+      }
 
-    var imageUpdateResponse = await FileRepository().getSimpleImageUploadResponse(base64Image, fileName);
-
-    if (imageUpdateResponse.result == false) {
-      print(imageUpdateResponse.message);
       ToastComponent.showDialog(imageUpdateResponse.message);
-      return;
-    } else {
-      ToastComponent.showDialog(imageUpdateResponse.message);
-
-      _photo_path = imageUpdateResponse.path;
-      _photo_upload_id = imageUpdateResponse.upload_id;
-      setState(() {});
+      setState(() {
+        _photoPath = imageUpdateResponse.path;
+        _photoUploadId = imageUpdateResponse.upload_id;
+      });
+    } catch (_) {
+      if (mounted) {
+        ToastComponent.showDialog(l10n.network_error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploadingPhoto = false;
+        });
+      }
     }
-  }
-
-  @override
-  void initState() {
-    _amountController.text = widget.rechargeAmount.toString();
-    // TODO: implement initState
-    super.initState();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      _syncWhatsAppOffset();
+    }
+
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final bool isLoggedIn = is_logged_in.$ == true;
+
     return Directionality(
-      textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: Colors.white,
-        appBar: buildAppBar(context),
-        body: buildBody(context),
-      ),
-    );
-  }
-
-  AppBar buildAppBar(BuildContext context) {
-    return AppBar(
-      backgroundColor: Colors.white,
-      centerTitle: true,
-      leading: Builder(
-        builder: (context) => IconButton(
-          icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      title: Text(
-        AppLocalizations.of(context).make_offline_payment_ucf,
-        style: TextStyle(fontSize: 16, color: MyTheme.accent_color),
-      ),
-      elevation: 0.0,
-      titleSpacing: 0,
-    );
-  }
-
-  buildBody(context) {
-    if (is_logged_in == false) {
-      return SizedBox(
-        height: 100,
-        child: Center(
-          child: Text(
-            AppLocalizations.of(context).you_need_to_log_in,
-            style: TextStyle(color: MyTheme.font_grey),
-          ),
-        ),
-      );
-    } else {
-      return RefreshIndicator(
-        color: MyTheme.accent_color,
-        backgroundColor: Colors.white,
-        onRefresh: _onPageRefresh,
-        displacement: 10,
-        child: CustomScrollView(
-          controller: _mainScrollController,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          slivers: [
-            SliverList(
-              delegate: SliverChildListDelegate([
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: HtmlContentWebView(
-                    html: widget.paymentInstruction ?? """<p>Heading</p>""",
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Divider(height: 24),
-                ),
-                buildProfileForm(context),
-              ]),
+        backgroundColor: MyTheme.mainColor,
+        appBar: AppBar(
+          backgroundColor: MyTheme.white,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          centerTitle: true,
+          leading: UsefulElements.backButton(context),
+          title: Text(
+            AppLocalizations.of(context).make_offline_payment_ucf,
+            style: TextStyle(
+              fontSize: 16,
+              color: MyTheme.dark_font_grey,
+              fontWeight: FontWeight.w700,
             ),
-          ],
+          ),
+        ),
+        bottomNavigationBar: isLoggedIn
+            ? CheckoutBottomActionBar(
+                buttonLabel: AppLocalizations.of(context).submit_ucf,
+                isLoading: _isSubmitting,
+                onPressed: onPressSubmit,
+              )
+            : null,
+        body: _buildBody(context, isLoggedIn),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, bool isLoggedIn) {
+    if (!isLoggedIn) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: CheckoutStateCard(
+          icon: Icons.lock_outline_rounded,
+          title: AppLocalizations.of(context).you_need_to_log_in,
         ),
       );
     }
-  }
 
-  Widget buildProfileForm(context) {
-    return Padding(
-      padding: const EdgeInsets.only(
-        top: 8.0,
-        bottom: 8.0,
-        left: 16.0,
-        right: 16.0,
-      ),
-      child: Container(
+    return RefreshIndicator(
+      color: MyTheme.accent_color,
+      backgroundColor: MyTheme.white,
+      onRefresh: _onPageRefresh,
+      displacement: 12,
+      child: SingleChildScrollView(
+        controller: _mainScrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 108),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Text(
-                AppLocalizations.of(context).all_marked_fields_are_mandatory,
-                style: TextStyle(
-                  color: MyTheme.grey_153,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14.0,
+            if ((widget.paymentInstruction ?? '').trim().isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: MyTheme.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: MyTheme.light_grey, width: 1),
+                ),
+                child: HtmlContentWebView(
+                  html: widget.paymentInstruction ?? '<p></p>',
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Text(
-                AppLocalizations.of(
-                  context,
-                )!
-                    .correctly_fill_up_the_necessary_information,
-                style: TextStyle(color: MyTheme.grey_153, fontSize: 14.0),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: Text(
-                "${AppLocalizations.of(context).amount_ucf}*",
-                style: TextStyle(
-                  color: MyTheme.accent_color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: SizedBox(
-                height: 36,
-                child: TextField(
-                  controller: _amountController,
-                  autofocus: false,
-                  decoration: InputDecorations.buildInputDecoration_1(
-                    hint_text: "12,000 or Tweleve Thousand Only",
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: Text(
-                "${AppLocalizations.of(context).name_ucf}*",
-                style: TextStyle(
-                  color: MyTheme.accent_color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: SizedBox(
-                height: 36,
-                child: TextField(
-                  controller: _nameController,
-                  autofocus: false,
-                  decoration: InputDecorations.buildInputDecoration_1(
-                    hint_text: "John Doe",
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: Text(
-                "${AppLocalizations.of(context).transaction_id_ucf}*",
-                style: TextStyle(
-                  color: MyTheme.accent_color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: SizedBox(
-                height: 36,
-                child: TextField(
-                  controller: _trxIdController,
-                  autofocus: false,
-                  decoration: InputDecorations.buildInputDecoration_1(
-                    hint_text: "BNI-4654321354",
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: Text(
-                "${AppLocalizations.of(context).photo_proof_ucf}* (${AppLocalizations.of(context).only_image_file_allowed})",
-                style: TextStyle(
-                  color: MyTheme.accent_color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 4.0),
-                  child: Container(
-                    width: 180,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: MyTheme.textfield_grey,
-                        width: 1,
-                      ),
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(8.0),
-                      ),
-                    ),
-                    child: Btn.basic(
-                      minWidth: MediaQuery.of(context).size.width,
-                      color: MyTheme.medium_grey,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(8.0),
-                        ),
-                      ),
-                      child: Text(
-                        AppLocalizations.of(context).photo_proof_ucf,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: () {
-                        onPickPhoto(context);
-                      },
-                    ),
-                  ),
-                ),
-                _photo_path != ""
-                    ? Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Text(AppLocalizations.of(context).selected_ucf),
-                      )
-                    : Container(),
-              ],
-            ),
-            Row(
-              children: [
-                Spacer(),
-                Padding(
-                  padding: const EdgeInsets.only(top: 16.0),
-                  child: Container(
-                    width: 120,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: MyTheme.textfield_grey,
-                        width: 1,
-                      ),
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(8.0),
-                      ),
-                    ),
-                    child: Btn.basic(
-                      minWidth: MediaQuery.of(context).size.width,
-                      color: MyTheme.accent_color,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(8.0),
-                        ),
-                      ),
-                      child: Text(
-                        "${AppLocalizations.of(context).submit_ucf}",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: () {
-                        onPressSubmit();
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              const SizedBox(height: 14),
+            ],
+            _buildProfileForm(context),
           ],
         ),
       ),
     );
   }
 
-  loading() {
+  Widget _buildProfileForm(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final bool hasUploadedPhoto = (_photoPath ?? '').isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: MyTheme.light_grey, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.all_marked_fields_are_mandatory,
+            style: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.correctly_fill_up_the_necessary_information,
+            style: const TextStyle(
+              color: MyTheme.font_grey,
+              fontSize: 12.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          _buildLabel('${l10n.amount_ucf} *'),
+          TextField(
+            controller: _amountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.next,
+            decoration: _buildDecoration('0.000'),
+          ),
+          const SizedBox(height: 14),
+          _buildLabel('${l10n.name_ucf} *'),
+          TextField(
+            controller: _nameController,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            decoration: _buildDecoration(l10n.enter_your_name),
+          ),
+          const SizedBox(height: 14),
+          _buildLabel('${l10n.transaction_id_ucf} *'),
+          TextField(
+            controller: _trxIdController,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            decoration: _buildDecoration('TRX-123456'),
+          ),
+          const SizedBox(height: 14),
+          _buildLabel(
+            '${l10n.photo_proof_ucf} * (${l10n.only_image_file_allowed})',
+          ),
+          const SizedBox(height: 4),
+          Container(
+            decoration: BoxDecoration(
+              color: MyTheme.mainColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: hasUploadedPhoto
+                    ? MyTheme.accent_color
+                    : MyTheme.light_grey,
+                width: 1.2,
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _isUploadingPhoto ? null : () => onPickPhoto(context),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: MyTheme.accent_color.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: _isUploadingPhoto
+                            ? const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: MyTheme.accent_color,
+                                ),
+                              )
+                            : Icon(
+                                hasUploadedPhoto
+                                    ? Icons.check_circle_rounded
+                                    : Icons.cloud_upload_outlined,
+                                size: 20,
+                                color: MyTheme.accent_color,
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          hasUploadedPhoto
+                              ? l10n.selected_ucf
+                              : l10n.photo_proof_ucf,
+                          style: TextStyle(
+                            color: hasUploadedPhoto
+                                ? MyTheme.accent_color
+                                : MyTheme.dark_font_grey,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: MyTheme.grey_153,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: MyTheme.dark_font_grey,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _buildDecoration(String hint) {
+    return InputDecoration(
+      filled: true,
+      fillColor: MyTheme.mainColor,
+      isDense: true,
+      hintText: hint,
+      hintStyle: const TextStyle(fontSize: 12.5, color: MyTheme.grey_153),
+      contentPadding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 14,
+        vertical: 12,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: MyTheme.light_grey, width: 1),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderSide: const BorderSide(color: MyTheme.accent_color, width: 1.4),
+        borderRadius: BorderRadius.circular(11),
+      ),
+    );
+  }
+
+  void loading() {
     showDialog(
       context: context,
-      builder: (context) {
-        loadingcontext = context;
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        _loadingDialogContext = dialogCtx;
         return AlertDialog(
+          backgroundColor: MyTheme.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           content: Row(
             children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 10),
-              Text(AppLocalizations.of(context).please_wait_ucf),
+              const CircularProgressIndicator(color: MyTheme.accent_color),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).please_wait_ucf,
+                  style: TextStyle(
+                    color: MyTheme.dark_font_grey,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ],
           ),
         );

@@ -16,6 +16,7 @@ import 'package:intl_phone_number_input/src/widgets/countries_search_list_widget
 import 'package:intl_phone_number_input/src/widgets/input_widget.dart';
 import 'package:intl_phone_number_input/src/widgets/item.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 /// Enum for [CustomSelectorButton] types.
 ///
@@ -128,7 +129,7 @@ class CustomInternationalPhoneNumberInput extends StatefulWidget {
   State<StatefulWidget> createState() => _InputWidgetState();
 }
 
-class _InputWidgetState extends State<CustomInternationalPhoneNumberInput> {
+class _InputWidgetState extends State<CustomInternationalPhoneNumberInput> with SafeSetStateMixin<CustomInternationalPhoneNumberInput>{
   TextEditingController? controller;
   double selectorButtonBottomPadding = 0;
 

@@ -18,21 +18,31 @@ class CartRepository {
   ) async {
     String url = ("${AppConfig.BASE_URL}/carts");
     String postBody;
+    final Map<String, String> headers = {
+      "Content-Type": "application/json",
+      "App-Language": app_language.$!,
+    };
 
     if (guest_checkout_status.$ && !is_logged_in.$) {
       postBody = jsonEncode({"temp_user_id": temp_user_id.$});
     } else {
       postBody = jsonEncode({"user_id": user_id.$});
+      if (is_logged_in.$ && (access_token.$?.isNotEmpty ?? false)) {
+        headers["Authorization"] = "Bearer ${access_token.$}";
+      }
     }
 
     final response = await ApiRequest.post(
         url: url,
-        headers: {
-          "Content-Type": "application/json",
-          "App-Language": app_language.$!,
-        },
+        headers: headers,
         body: postBody,
         middleware: BannedUser());
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        "Failed to load cart (HTTP ${response.statusCode}): ${response.body}",
+      );
+    }
 
     return cartResponseFromJson(response.body);
   }
@@ -40,21 +50,23 @@ class CartRepository {
   // cart count
   Future<dynamic> getCartCount() async {
     String postBody;
+    final Map<String, String> headers = {
+      "Content-Type": "application/json",
+      "App-Language": app_language.$!,
+    };
     if (guest_checkout_status.$ && !is_logged_in.$) {
       postBody = jsonEncode({"temp_user_id": temp_user_id.$});
     } else {
       postBody = jsonEncode({"user_id": user_id.$});
+      if (is_logged_in.$ && (access_token.$?.isNotEmpty ?? false)) {
+        headers["Authorization"] = "Bearer ${access_token.$}";
+      }
     }
 
-    // if (guest_checkout_status.$ && !is_logged_in.$) {
-    // var postBody = jsonEncode({"temp_user_id": temp_user_id.$});
     String url = ("${AppConfig.BASE_URL}/cart-count");
     final response = await ApiRequest.post(
       url: url,
-      headers: {
-        "Content-Type": "application/json",
-        "App-Language": app_language.$!,
-      },
+      headers: headers,
       body: postBody,
     );
 

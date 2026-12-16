@@ -16,12 +16,15 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/quantity_input.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/product_details_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/color_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
@@ -54,8 +57,10 @@ class DigitalProductDetails extends StatefulWidget {
   _DigitalProductDetailsState createState() => _DigitalProductDetailsState();
 }
 
-class _DigitalProductDetailsState extends State<DigitalProductDetails> with TickerProviderStateMixin {
+class _DigitalProductDetailsState extends State<DigitalProductDetails>
+    with TickerProviderStateMixin, SafeSetStateMixin<DigitalProductDetails> {
   bool _showCopied = false;
+  Timer? _copyTimer;
   String? _appbarPriceString = ". . .";
   int _currentImage = 0;
   final ScrollController _mainScrollController = ScrollController(
@@ -119,6 +124,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
     ).animate(_ColorAnimationController);
 
     _mainScrollController.addListener(() {
+      if (!mounted || !_mainScrollController.hasClients) return;
       _scrollPosition = _mainScrollController.position.pixels;
 
       if (_mainScrollController.position.userScrollDirection == ScrollDirection.forward) {
@@ -143,15 +149,19 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
     super.initState();
   }
 
-  // @override
-  // void dispose() {
-  //   _mainScrollController.dispose();
-  //   _variantScrollController.dispose();
-  //   _imageScrollController.dispose();
-  //   _colorScrollController.dispose();
-  //   _ColorAnimationController.dispose();
-  //   super.dispose();
-  // }
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    _mainScrollController.dispose();
+    _variantScrollController.dispose();
+    _imageScrollController.dispose();
+    _colorScrollController.dispose();
+    _ColorAnimationController.dispose();
+    sellerChatTitleController.dispose();
+    sellerChatMessageController.dispose();
+    quantityText.dispose();
+    super.dispose();
+  }
 
   fetchAll() {
     fetchProductDetails();
@@ -167,6 +177,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
       slug: widget.slug,
       userId: user_id.$,
     );
+    if (!mounted) return;
 
     if (productDetailsResponse.detailed_products!.isNotEmpty) {
       _productDetails = productDetailsResponse.detailed_products![0];
@@ -180,6 +191,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
 
   fetchRelatedProducts() async {
     var relatedProductResponse = await ProductRepository().getFrequentlyBoughProducts(slug: widget.slug);
+    if (!mounted) return;
     _relatedProducts.addAll(relatedProductResponse.products!);
     _relatedProductInit = true;
 
@@ -188,6 +200,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
 
   fetchTopProducts() async {
     var topProductResponse = await ProductRepository().getTopFromThisSellerProducts(slug: widget.slug);
+    if (!mounted) return;
     _topProducts.addAll(topProductResponse.products!);
     _topProductInit = true;
   }
@@ -364,15 +377,15 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
     fetchAndSetVariantWiseInfo();
   }
 
-  onPressAddToCart(context, snackbar) {
-    addToCart(mode: "add_to_cart", context: context, snackbar: snackbar);
+  onPressAddToCart(BuildContext context) {
+    addToCart(mode: "add_to_cart", context: context);
   }
 
-  onPressBuyNow(context) {
+  onPressBuyNow(BuildContext context) {
     addToCart(mode: "buy_now", context: context);
   }
 
-  addToCart({mode, BuildContext? context, snackbar}) async {
+  addToCart({mode, BuildContext? context}) async {
     // if (is_logged_in.$ == false) {
     //   // ToastComponent.showDialog(AppLocalizations.of(context).common_login_warning, context,
     //   //     gravity: Toast.center, duration: Toast.lengthLong);
@@ -402,12 +415,27 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
       ToastComponent.showDialog(cartAddResponse.message);
       return;
     } else {
-      Provider.of<CartCounter>(context!, listen: false).getCount();
+      if (context == null || !context.mounted) return;
+      Provider.of<CartCounter>(context, listen: false).getCount();
 
       if (mode == "add_to_cart") {
-        if (snackbar != null) {
-          ScaffoldMessenger.of(context).showSnackBar(snackbar);
-        }
+        AppSnackBar.cart(
+          AppLocalizations.of(context).added_to_cart,
+          context: context,
+          actionLabel: AppLocalizations.of(context).show_cart_all_capital,
+          onAction: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) {
+                  return Cart(has_bottomnav: false);
+                },
+              ),
+            ).then((value) {
+              onPopped(value);
+            });
+          },
+        );
         reset();
         fetchAll();
       } else if (mode == 'buy_now') {
@@ -426,16 +454,20 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
   }
 
   onPopped(value) async {
+    if (!mounted) return;
     reset();
     fetchAll();
   }
 
-  onCopyTap(setState) {
-    setState(() {
+  onCopyTap(StateSetter dialogSetState, BuildContext dialogContext) {
+    if (!mounted || !dialogContext.mounted) return;
+    dialogSetState(() {
       _showCopied = true;
     });
-    Timer timer = Timer(Duration(seconds: 3), () {
-      setState(() {
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !dialogContext.mounted) return;
+      dialogSetState(() {
         _showCopied = false;
       });
     });
@@ -444,7 +476,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
   onPressShare(context) {
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, StateSetter setState) {
             return AlertDialog(
@@ -477,19 +509,16 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
                             style: TextStyle(color: MyTheme.medium_grey),
                           ),
                           onPressed: () {
-                            onCopyTap(setState);
+                            onCopyTap(setState, dialogContext);
                             Clipboard.setData(
                               ClipboardData(text: _productDetails!.link ?? ""),
-                            );
-                            Clipboard.setData(
-                              ClipboardData(text: _productDetails!.link!),
                             ).then((_) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("تم نسخ الرابط"),
-                                  behavior: SnackBarBehavior.floating,
-                                  duration: Duration(milliseconds: 300),
-                                ),
+                              if (!context.mounted) return;
+                              AppSnackBar.success(
+                                "تم نسخ الرابط",
+                                context: context,
+                                icon: Icons.link_rounded,
+                                duration: const Duration(seconds: 2),
                               );
                             });
                           },
@@ -835,38 +864,13 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
   @override
   Widget build(BuildContext context) {
     final double statusBarHeight = MediaQuery.of(context).padding.top;
-    SnackBar addedToCartSnackbar = SnackBar(
-      content: Text(
-        AppLocalizations.of(context).added_to_cart,
-        style: TextStyle(color: MyTheme.font_grey),
-      ),
-      backgroundColor: MyTheme.soft_accent_color,
-      duration: const Duration(seconds: 3),
-      action: SnackBarAction(
-        label: AppLocalizations.of(context).show_cart_all_capital,
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) {
-                return Cart(has_bottomnav: false);
-              },
-            ),
-          ).then((value) {
-            onPopped(value);
-          });
-        },
-        textColor: MyTheme.accent_color,
-        disabledTextColor: Colors.grey,
-      ),
-    );
 
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         extendBody: true,
         backgroundColor: MyTheme.mainColor,
-        bottomNavigationBar: buildBottomAppBar(context, addedToCartSnackbar),
+        bottomNavigationBar: buildBottomAppBar(context),
         body: RefreshIndicator(
           color: MyTheme.accent_color,
           backgroundColor: Colors.white,
@@ -921,7 +925,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
                             Builder(
                               builder: (context) => InkWell(
                                 onTap: () {
-                                  return Navigator.of(context).pop();
+                                  UsefulElements.safePop(context);
                                 },
                                 child: Container(
                                   decoration: BoxDecorations.buildCircularButtonDecoration_for_productDetails(),
@@ -1483,6 +1487,10 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
                           placeholder: 'assets/placeholder.png',
                           image: _productDetails!.shop_logo!,
                           fit: BoxFit.cover,
+                          imageErrorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                     ),
@@ -2048,7 +2056,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
       leading: Builder(
         builder: (context) => IconButton(
           icon: Icon(Icons.arrow_back, color: MyTheme.dark_grey),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => UsefulElements.safePop(context),
         ),
       ),
       title: SizedBox(
@@ -2081,7 +2089,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
     );
   }
 
-  Widget buildBottomAppBar(BuildContext context, addedToCartSnackbar) {
+  Widget buildBottomAppBar(BuildContext context) {
     return BottomNavigationBar(
       backgroundColor: MyTheme.white.withOpacity(0.9),
       items: [
@@ -2090,7 +2098,7 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
           label: '',
           icon: InkWell(
             onTap: () {
-              onPressAddToCart(context, addedToCartSnackbar);
+              onPressAddToCart(context);
             },
             child: Container(
               margin: EdgeInsets.only(left: 23, right: 14),
@@ -2583,6 +2591,10 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
                             placeholder: 'assets/placeholder.png',
                             image: _productImageList[index],
                             fit: BoxFit.contain,
+                            imageErrorBuilder: (_, __, ___) => Image.asset(
+                              'assets/placeholder.png',
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                       ),
@@ -2604,6 +2616,10 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
                   placeholder: 'assets/placeholder_rectangle.png',
                   image: _productImageList[_currentImage],
                   fit: BoxFit.scaleDown,
+                  imageErrorBuilder: (_, __, ___) => Image.asset(
+                    'assets/placeholder_rectangle.png',
+                    fit: BoxFit.scaleDown,
+                  ),
                 ),
               ),
             ),
@@ -2624,6 +2640,12 @@ class _DigitalProductDetailsState extends State<DigitalProductDetails> with Tick
                     enableRotation: true,
                     heroAttributes: const PhotoViewHeroAttributes(tag: "someTag"),
                     imageProvider: NetworkImage(path),
+                    errorBuilder: (_, __, ___) => Center(
+                      child: Image.asset(
+                        'assets/placeholder_rectangle.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
                   ),
                   Align(
                     alignment: Alignment.topRight,

@@ -7,6 +7,7 @@ import 'package:active_ecommerce_cms_demo_app/repositories/chat_repository.dart'
 import 'package:active_ecommerce_cms_demo_app/screens/chat/chat.dart';
 import 'package:flutter/material.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class MessengerList extends StatefulWidget {
   const MessengerList({super.key});
@@ -15,7 +16,7 @@ class MessengerList extends StatefulWidget {
   _MessengerListState createState() => _MessengerListState();
 }
 
-class _MessengerListState extends State<MessengerList> {
+class _MessengerListState extends State<MessengerList> with SafeSetStateMixin<MessengerList>{
   final ScrollController _xcrollController = ScrollController();
 
   final List<dynamic> _list = [];
@@ -39,6 +40,12 @@ class _MessengerListState extends State<MessengerList> {
         fetchData();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _xcrollController.dispose();
+    super.dispose();
   }
 
   fetchData() async {
@@ -125,12 +132,7 @@ class _MessengerListState extends State<MessengerList> {
       backgroundColor: MyTheme.mainColor,
       scrolledUnderElevation: 0.0,
       centerTitle: false,
-      leading: Builder(
-        builder: (context) => IconButton(
-          icon: UsefulElements.backButton(context),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
+      leading: UsefulElements.backButton(context),
       title: Text(
         AppLocalizations.of(context).messages_ucf,
         style: TextStyle(
@@ -219,6 +221,10 @@ class _MessengerListState extends State<MessengerList> {
                   placeholder: 'assets/placeholder.png',
                   image: _list[index].shop_logo,
                   fit: BoxFit.contain,
+                  imageErrorBuilder: (_, __, ___) => Image.asset(
+                    'assets/placeholder.png',
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
             ),

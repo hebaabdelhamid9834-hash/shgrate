@@ -76,8 +76,14 @@ class AIZRoute {
     );
   }
 
-  static rightTransition(Widget page) {
-    return CustomTransitionPage(
+  static CustomTransitionPage<void> rightTransition(
+    Widget page, {
+    LocalKey? key,
+    String? name,
+  }) {
+    return CustomTransitionPage<void>(
+      key: key,
+      name: name,
       transitionDuration: const Duration(milliseconds: 280),
       reverseTransitionDuration: const Duration(milliseconds: 240),
       child: page,

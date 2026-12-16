@@ -1,7 +1,6 @@
-import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/city_response.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/country_response.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/state_response.dart';
@@ -12,1607 +11,1714 @@ import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/map_location.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
+import 'package:go_router/go_router.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
 class Address extends StatefulWidget {
-  Address({Key? key, this.from_shipping_info = false}) : super(key: key);
+  Address({super.key, this.from_shipping_info = false});
+
   bool from_shipping_info;
 
   @override
   _AddressState createState() => _AddressState();
 }
 
-class _AddressState extends State<Address> {
-  ScrollController _mainScrollController = ScrollController();
+class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
+  final ScrollController _mainScrollController = ScrollController();
 
-  int? _default_shipping_address = 0;
-  City? _selected_city;
-  Country? _selected_country;
-  MyState? _selected_state;
+  int? _defaultShippingAddress = 0;
+  City? _selectedCity;
+  Country? _selectedCountry;
+  MyState? _selectedState;
 
   bool _isInitial = true;
-  List<dynamic> _shippingAddressList = [];
+  bool _isSubmitting = false;
+  int? _switchingDefaultId;
+  int? _deletingId;
+  String? _errorMessage;
 
-  //controllers for add purpose
-  TextEditingController _addressController = TextEditingController();
-  TextEditingController _postalCodeController = TextEditingController();
-  TextEditingController _phoneController = TextEditingController();
-  TextEditingController _cityController = TextEditingController();
-  TextEditingController _stateController = TextEditingController();
-  TextEditingController _countryController = TextEditingController();
+  final List<dynamic> _shippingAddressList = [];
 
-  //for update purpose
-  List<TextEditingController> _addressControllerListForUpdate = [];
-  List<TextEditingController> _postalCodeControllerListForUpdate = [];
-  List<TextEditingController> _phoneControllerListForUpdate = [];
-  List<TextEditingController> _cityControllerListForUpdate = [];
-  List<TextEditingController> _stateControllerListForUpdate = [];
-  List<TextEditingController> _countryControllerListForUpdate = [];
+  // Controllers for adding an address
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _postalCodeController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _cityController = TextEditingController();
+  final TextEditingController _stateController = TextEditingController();
+  final TextEditingController _countryController = TextEditingController();
 
-  List<City?> _selected_city_list_for_update = [];
-  List<MyState?> _selected_state_list_for_update = [];
-  List<Country> _selected_country_list_for_update = [];
+  // Controllers for updating existing addresses
+  final List<TextEditingController> _addressControllerListForUpdate = [];
+  final List<TextEditingController> _postalCodeControllerListForUpdate = [];
+  final List<TextEditingController> _phoneControllerListForUpdate = [];
+  final List<TextEditingController> _cityControllerListForUpdate = [];
+  final List<TextEditingController> _stateControllerListForUpdate = [];
+  final List<TextEditingController> _countryControllerListForUpdate = [];
+
+  final List<City?> _selectedCityListForUpdate = [];
+  final List<MyState?> _selectedStateListForUpdate = [];
+  final List<Country?> _selectedCountryListForUpdate = [];
 
   @override
   void initState() {
     super.initState();
     if (is_logged_in.$ == true) {
-      fetchAll();
-    }
-  }
-
-  fetchAll() {
-    fetchShippingAddressList();
-    setState(() {});
-  }
-
-  fetchShippingAddressList() async {
-    var addressResponse = await AddressRepository().getAddressList();
-    _shippingAddressList.addAll(addressResponse.addresses);
-    setState(() {
+      fetchShippingAddressList();
+    } else {
       _isInitial = false;
-    });
-    if (_shippingAddressList.length > 0) {
-      _shippingAddressList.forEach((address) {
-        if (address.set_default == 1) {
-          _default_shipping_address = address.id;
-        }
-
-        _addressControllerListForUpdate.add(TextEditingController(text: address.address));
-        _postalCodeControllerListForUpdate.add(TextEditingController(text: address.postal_code));
-        _phoneControllerListForUpdate.add(TextEditingController(text: address.phone));
-        _countryControllerListForUpdate.add(TextEditingController(text: address.country_name));
-        _stateControllerListForUpdate.add(TextEditingController(text: address.state_name));
-        _cityControllerListForUpdate.add(TextEditingController(text: address.city_name));
-        _selected_country_list_for_update.add(Country(id: address.country_id, name: address.country_name));
-        _selected_state_list_for_update.add(MyState(id: address.state_id, name: address.state_name));
-        _selected_city_list_for_update.add(City(id: address.city_id, name: address.city_name));
-      });
     }
-
-    setState(() {});
   }
 
-  reset() {
-    _default_shipping_address = 0;
-    _shippingAddressList.clear();
-    _isInitial = true;
-
-    _addressController.clear();
-    _postalCodeController.clear();
-    _phoneController.clear();
-
-    _countryController.clear();
-    _stateController.clear();
-    _cityController.clear();
-
-    //update-ables
+  void _disposeUpdateControllers() {
+    for (final c in _addressControllerListForUpdate) {
+      c.dispose();
+    }
+    for (final c in _postalCodeControllerListForUpdate) {
+      c.dispose();
+    }
+    for (final c in _phoneControllerListForUpdate) {
+      c.dispose();
+    }
+    for (final c in _cityControllerListForUpdate) {
+      c.dispose();
+    }
+    for (final c in _stateControllerListForUpdate) {
+      c.dispose();
+    }
+    for (final c in _countryControllerListForUpdate) {
+      c.dispose();
+    }
     _addressControllerListForUpdate.clear();
     _postalCodeControllerListForUpdate.clear();
     _phoneControllerListForUpdate.clear();
-    _countryControllerListForUpdate.clear();
-    _stateControllerListForUpdate.clear();
     _cityControllerListForUpdate.clear();
+    _stateControllerListForUpdate.clear();
+    _countryControllerListForUpdate.clear();
+    _selectedCityListForUpdate.clear();
+    _selectedStateListForUpdate.clear();
+    _selectedCountryListForUpdate.clear();
+  }
 
-    _selected_city_list_for_update.clear();
-    _selected_state_list_for_update.clear();
-    _selected_country_list_for_update.clear();
+  @override
+  void dispose() {
+    _disposeUpdateControllers();
+    _mainScrollController.dispose();
+    _addressController.dispose();
+    _postalCodeController.dispose();
+    _phoneController.dispose();
+    _cityController.dispose();
+    _stateController.dispose();
+    _countryController.dispose();
+    super.dispose();
+  }
 
-    setState(() {});
+  Future<void> fetchShippingAddressList({bool showLoader = true}) async {
+    if (showLoader && mounted) {
+      setState(() {
+        _isInitial = true;
+        _errorMessage = null;
+      });
+    }
+
+    try {
+      final addressResponse = await AddressRepository().getAddressList();
+      if (!mounted) return;
+
+      final List<dynamic> fetched =
+          (addressResponse.addresses as List<dynamic>?) ?? [];
+
+      _disposeUpdateControllers();
+      _shippingAddressList
+        ..clear()
+        ..addAll(fetched);
+
+      int? defaultId = 0;
+      for (final address in _shippingAddressList) {
+        if (address.set_default == 1) {
+          defaultId = address.id as int?;
+        }
+        _addressControllerListForUpdate
+            .add(TextEditingController(text: (address.address ?? '').toString()));
+        _postalCodeControllerListForUpdate.add(
+            TextEditingController(text: (address.postal_code ?? '').toString()));
+        _phoneControllerListForUpdate
+            .add(TextEditingController(text: (address.phone ?? '').toString()));
+        _countryControllerListForUpdate.add(TextEditingController(
+            text: (address.country_name ?? '').toString()));
+        _stateControllerListForUpdate.add(
+            TextEditingController(text: (address.state_name ?? '').toString()));
+        _cityControllerListForUpdate.add(
+            TextEditingController(text: (address.city_name ?? '').toString()));
+        _selectedCountryListForUpdate.add(
+          Country(id: address.country_id, name: address.country_name),
+        );
+        _selectedStateListForUpdate.add(
+          MyState(id: address.state_id, name: address.state_name),
+        );
+        _selectedCityListForUpdate.add(
+          City(id: address.city_id, name: address.city_name),
+        );
+      }
+
+      setState(() {
+        _defaultShippingAddress = defaultId;
+        _isInitial = false;
+        _errorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isInitial = false;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+
+  void _clearAddFormFields() {
+    _addressController.clear();
+    _postalCodeController.clear();
+    _phoneController.clear();
+    _countryController.clear();
+    _stateController.clear();
+    _cityController.clear();
+    _selectedCountry = null;
+    _selectedState = null;
+    _selectedCity = null;
   }
 
   Future<void> _onRefresh() async {
-    reset();
     if (is_logged_in.$ == true) {
-      fetchAll();
+      await fetchShippingAddressList(showLoader: false);
     }
   }
 
-  onPopped(value) async {
-    reset();
-    fetchAll();
-  }
-
-  afterAddingAnAddress() {
-    print("object");
-    reset();
-    fetchAll();
-  }
-
-  afterDeletingAnAddress() {
-    reset();
-    fetchAll();
-  }
-
-  afterUpdatingAnAddress() {
-    reset();
-    fetchAll();
-  }
-
-  onAddressSwitch(index) async {
-    var addressMakeDefaultResponse = await AddressRepository().getAddressMakeDefaultResponse(index);
-
-    if (addressMakeDefaultResponse.result == false) {
-      ToastComponent.showDialog(addressMakeDefaultResponse.message);
-      return;
-    }
-
-    ToastComponent.showDialog(addressMakeDefaultResponse.message);
-
+  Future<void> onAddressSwitch(int id) async {
+    if (_switchingDefaultId != null || _defaultShippingAddress == id) return;
+    HapticFeedback.selectionClick();
     setState(() {
-      _default_shipping_address = index;
+      _switchingDefaultId = id;
     });
+
+    try {
+      final addressMakeDefaultResponse =
+          await AddressRepository().getAddressMakeDefaultResponse(id);
+      if (!mounted) return;
+
+      ToastComponent.showDialog(addressMakeDefaultResponse.message ?? '');
+      if (addressMakeDefaultResponse.result == true) {
+        setState(() {
+          _defaultShippingAddress = id;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      final bool isRtl = app_language_rtl.$ ?? true;
+      ToastComponent.showDialog(
+        isRtl
+            ? 'تعذر تعيين العنوان الافتراضي، يرجى المحاولة مرة أخرى'
+            : 'Unable to set default address, please try again',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _switchingDefaultId = null;
+        });
+      }
+    }
   }
 
-  onPressDelete(id) {
+  void onPressDelete(int id) {
+    HapticFeedback.selectionClick();
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        contentPadding: EdgeInsets.only(
-          top: 16.0,
-          left: 2.0,
-          right: 2.0,
-          bottom: 2.0,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: MyTheme.brick_red.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.delete_outline_rounded,
+                color: MyTheme.brick_red,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                AppLocalizations.of(context).delete_ucf,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: MyTheme.dark_font_grey,
+                ),
+              ),
+            ),
+          ],
         ),
-        content: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: 8.0,
-            horizontal: 16.0,
-          ),
-          child: Text(
-            AppLocalizations.of(
-              context,
-            )!
-                .are_you_sure_to_remove_this_address,
-            maxLines: 3,
-            style: TextStyle(color: MyTheme.font_grey, fontSize: 14),
+        content: Text(
+          AppLocalizations.of(context).are_you_sure_to_remove_this_address,
+          style: const TextStyle(
+            color: MyTheme.font_grey,
+            fontSize: 13.5,
+            height: 1.5,
           ),
         ),
         actions: [
-          Btn.basic(
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(
               AppLocalizations.of(context).cancel_ucf,
-              style: TextStyle(color: MyTheme.medium_grey),
+              style: const TextStyle(
+                color: MyTheme.font_grey,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            onPressed: () {
-              Navigator.of(context, rootNavigator: true).pop();
-            },
           ),
-          Btn.basic(
-            color: MyTheme.soft_accent_color,
-            child: Text(
-              AppLocalizations.of(context).confirm_ucf,
-              style: TextStyle(color: MyTheme.dark_grey),
-            ),
+          TextButton(
             onPressed: () {
-              Navigator.of(context, rootNavigator: true).pop();
+              Navigator.of(dialogContext).pop();
               confirmDelete(id);
             },
+            child: Text(
+              AppLocalizations.of(context).confirm_ucf,
+              style: const TextStyle(
+                color: MyTheme.brick_red,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  confirmDelete(id) async {
-    var addressDeleteResponse = await AddressRepository().getAddressDeleteResponse(id);
+  Future<void> confirmDelete(int id) async {
+    if (_deletingId != null) return;
+    setState(() {
+      _deletingId = id;
+    });
 
-    if (addressDeleteResponse.result == false) {
-      ToastComponent.showDialog(addressDeleteResponse.message);
-      return;
+    try {
+      final addressDeleteResponse =
+          await AddressRepository().getAddressDeleteResponse(id);
+      if (!mounted) return;
+
+      ToastComponent.showDialog(addressDeleteResponse.message ?? '');
+      if (addressDeleteResponse.result == true) {
+        await fetchShippingAddressList(showLoader: false);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      final bool isRtl = app_language_rtl.$ ?? true;
+      ToastComponent.showDialog(
+        isRtl
+            ? 'تعذر حذف العنوان، يرجى المحاولة مرة أخرى'
+            : 'Unable to delete address, please try again',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _deletingId = null;
+        });
+      }
     }
-
-    ToastComponent.showDialog(addressDeleteResponse.message);
-
-    afterDeletingAnAddress();
   }
 
-  onAddressAdd(context) async {
-    var address = _addressController.text.toString();
-    var postal_code = _postalCodeController.text.toString();
-    var phone = _phoneController.text.toString();
+  Future<void> onAddressAdd(
+    BuildContext modalContext,
+    StateSetter setModalState,
+  ) async {
+    if (_isSubmitting) return;
+    FocusScope.of(modalContext).unfocus();
+    HapticFeedback.lightImpact();
 
-    if (address == "") {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).enter_address_ucf,
-      );
+    final String address = _addressController.text.trim();
+    final String postalCode = _postalCodeController.text.trim();
+    final String phone = _phoneController.text.trim();
+
+    if (address.isEmpty) {
+      ToastComponent.showDialog(AppLocalizations.of(context).enter_address_ucf);
       return;
     }
-
-    if (_selected_country == null) {
+    if (_selectedCountry == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_country);
       return;
     }
-
-    if (_selected_state == null) {
+    if (_selectedState == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_state);
       return;
     }
-
-    if (_selected_city == null) {
+    if (_selectedCity == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_city);
       return;
     }
 
-    var addressAddResponse = await AddressRepository().getAddressAddResponse(
-      address: address,
-      country_id: _selected_country!.id,
-      state_id: _selected_state!.id,
-      city_id: _selected_city!.id,
-      postal_code: postal_code,
-      phone: phone,
-    );
+    setModalState(() => _isSubmitting = true);
 
-    if (addressAddResponse.result == false) {
-      ToastComponent.showDialog(addressAddResponse.message);
-      return;
-    }
-
-    ToastComponent.showDialog(addressAddResponse.message);
-
-    Navigator.of(context, rootNavigator: true).pop();
-    afterAddingAnAddress();
-  }
-
-  onAddressUpdate(context, index, id) async {
-    var address = _addressControllerListForUpdate[index].text.toString();
-    var postal_code = _postalCodeControllerListForUpdate[index].text.toString();
-    var phone = _phoneControllerListForUpdate[index].text.toString();
-
-    if (address == "") {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).enter_address_ucf,
+    try {
+      final addressAddResponse = await AddressRepository().getAddressAddResponse(
+        address: address,
+        country_id: _selectedCountry!.id,
+        state_id: _selectedState!.id,
+        city_id: _selectedCity!.id,
+        postal_code: postalCode,
+        phone: phone,
       );
+
+      if (!mounted) return;
+
+      ToastComponent.showDialog(addressAddResponse.message ?? '');
+      if (addressAddResponse.result == true) {
+        if (modalContext.mounted) {
+          Navigator.of(modalContext).pop();
+        }
+        _clearAddFormFields();
+        await fetchShippingAddressList(showLoader: false);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      final bool isRtl = app_language_rtl.$ ?? true;
+      ToastComponent.showDialog(
+        isRtl
+            ? 'تعذر إضافة العنوان، يرجى المحاولة مرة أخرى'
+            : 'Unable to add address, please try again',
+      );
+    } finally {
+      _isSubmitting = false;
+      if (modalContext.mounted) {
+        setModalState(() {});
+      }
+    }
+  }
+
+  Future<void> onAddressUpdate(
+    BuildContext modalContext,
+    StateSetter setModalState,
+    int index,
+    int id,
+  ) async {
+    if (_isSubmitting) return;
+    FocusScope.of(modalContext).unfocus();
+    HapticFeedback.lightImpact();
+
+    final String address = _addressControllerListForUpdate[index].text.trim();
+    final String postalCode =
+        _postalCodeControllerListForUpdate[index].text.trim();
+    final String phone = _phoneControllerListForUpdate[index].text.trim();
+
+    if (address.isEmpty) {
+      ToastComponent.showDialog(AppLocalizations.of(context).enter_address_ucf);
       return;
     }
-
-    if (_selected_state_list_for_update[index] == null) {
+    if (_selectedCountryListForUpdate[index] == null) {
+      ToastComponent.showDialog(AppLocalizations.of(context).select_a_country);
+      return;
+    }
+    if (_selectedStateListForUpdate[index] == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_state);
       return;
     }
-
-    if (_selected_city_list_for_update[index] == null) {
+    if (_selectedCityListForUpdate[index] == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_city);
       return;
     }
 
-    var addressUpdateResponse =
-        await AddressRepository().getAddressUpdateResponse(id: id, address: address, country_id: _selected_country_list_for_update[index].id, state_id: _selected_state_list_for_update[index]!.id, city_id: _selected_city_list_for_update[index]!.id, postal_code: postal_code, phone: phone);
+    setModalState(() => _isSubmitting = true);
 
-    if (addressUpdateResponse.result == false) {
-      ToastComponent.showDialog(addressUpdateResponse.message);
-      return;
+    try {
+      final addressUpdateResponse =
+          await AddressRepository().getAddressUpdateResponse(
+        id: id,
+        address: address,
+        country_id: _selectedCountryListForUpdate[index]!.id,
+        state_id: _selectedStateListForUpdate[index]!.id,
+        city_id: _selectedCityListForUpdate[index]!.id,
+        postal_code: postalCode,
+        phone: phone,
+      );
+
+      if (!mounted) return;
+
+      ToastComponent.showDialog(addressUpdateResponse.message ?? '');
+      if (addressUpdateResponse.result == true) {
+        if (modalContext.mounted) {
+          Navigator.of(modalContext).pop();
+        }
+        await fetchShippingAddressList(showLoader: false);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      final bool isRtl = app_language_rtl.$ ?? true;
+      ToastComponent.showDialog(
+        isRtl
+            ? 'تعذر تحديث العنوان، يرجى المحاولة مرة أخرى'
+            : 'Unable to update address, please try again',
+      );
+    } finally {
+      _isSubmitting = false;
+      if (modalContext.mounted) {
+        setModalState(() {});
+      }
     }
-
-    ToastComponent.showDialog(addressUpdateResponse.message);
-
-    Navigator.of(context, rootNavigator: true).pop();
-    afterUpdatingAnAddress();
   }
 
-  onSelectCountryDuringAdd(country, setModalState) {
-    if (_selected_country != null && country.id == _selected_country!.id) {
+  void onSelectCountryDuringAdd(Country country, StateSetter setModalState) {
+    if (_selectedCountry != null && country.id == _selectedCountry!.id) {
       setModalState(() {
-        _countryController.text = country.name;
+        _countryController.text = country.name ?? '';
       });
       return;
     }
-    _selected_country = country;
-    _selected_state = null;
-    _selected_city = null;
-    setState(() {});
-
+    _selectedCountry = country;
+    _selectedState = null;
+    _selectedCity = null;
     setModalState(() {
-      _countryController.text = country.name;
-      _stateController.text = "";
-      _cityController.text = "";
+      _countryController.text = country.name ?? '';
+      _stateController.text = '';
+      _cityController.text = '';
     });
   }
 
-  onSelectStateDuringAdd(state, setModalState) {
-    if (_selected_state != null && state.id == _selected_state!.id) {
+  void onSelectStateDuringAdd(MyState state, StateSetter setModalState) {
+    if (_selectedState != null && state.id == _selectedState!.id) {
       setModalState(() {
-        _stateController.text = state.name;
+        _stateController.text = state.name ?? '';
       });
       return;
     }
-    _selected_state = state;
-    _selected_city = null;
-    setState(() {});
+    _selectedState = state;
+    _selectedCity = null;
     setModalState(() {
-      _stateController.text = state.name;
-      _cityController.text = "";
+      _stateController.text = state.name ?? '';
+      _cityController.text = '';
     });
   }
 
-  onSelectCityDuringAdd(city, setModalState) {
-    if (_selected_city != null && city.id == _selected_city!.id) {
+  void onSelectCityDuringAdd(City city, StateSetter setModalState) {
+    _selectedCity = city;
+    setModalState(() {
+      _cityController.text = city.name ?? '';
+    });
+  }
+
+  void onSelectCountryDuringUpdate(
+    int index,
+    Country country,
+    StateSetter setModalState,
+  ) {
+    if (_selectedCountryListForUpdate[index]?.id == country.id) {
       setModalState(() {
-        _cityController.text = city.name;
+        _countryControllerListForUpdate[index].text = country.name ?? '';
       });
       return;
     }
-    _selected_city = city;
-    setState(() {});
+    _selectedCountryListForUpdate[index] = country;
+    _selectedStateListForUpdate[index] = null;
+    _selectedCityListForUpdate[index] = null;
     setModalState(() {
-      _cityController.text = city.name;
+      _countryControllerListForUpdate[index].text = country.name ?? '';
+      _stateControllerListForUpdate[index].text = '';
+      _cityControllerListForUpdate[index].text = '';
     });
   }
 
-  onSelectCountryDuringUpdate(index, country, setModalState) {
-    if (country.id == _selected_country_list_for_update[index].id) {
+  void onSelectStateDuringUpdate(
+    int index,
+    MyState state,
+    StateSetter setModalState,
+  ) {
+    if (_selectedStateListForUpdate[index]?.id == state.id) {
       setModalState(() {
-        _countryControllerListForUpdate[index].text = country.name;
+        _stateControllerListForUpdate[index].text = state.name ?? '';
       });
       return;
     }
-    _selected_country_list_for_update[index] = country;
-    _selected_state_list_for_update[index] = null;
-    _selected_city_list_for_update[index] = null;
-    setState(() {});
-
+    _selectedStateListForUpdate[index] = state;
+    _selectedCityListForUpdate[index] = null;
     setModalState(() {
-      _countryControllerListForUpdate[index].text = country.name;
-      _stateControllerListForUpdate[index].text = "";
-      _cityControllerListForUpdate[index].text = "";
+      _stateControllerListForUpdate[index].text = state.name ?? '';
+      _cityControllerListForUpdate[index].text = '';
     });
   }
 
-  onSelectStateDuringUpdate(index, state, setModalState) {
-    if (_selected_state_list_for_update[index] != null && state.id == _selected_state_list_for_update[index]!.id) {
-      setModalState(() {
-        _stateControllerListForUpdate[index].text = state.name;
-      });
-      return;
-    }
-    _selected_state_list_for_update[index] = state;
-    _selected_city_list_for_update[index] = null;
-    setState(() {});
+  void onSelectCityDuringUpdate(
+    int index,
+    City city,
+    StateSetter setModalState,
+  ) {
+    _selectedCityListForUpdate[index] = city;
     setModalState(() {
-      _stateControllerListForUpdate[index].text = state.name;
-      _cityControllerListForUpdate[index].text = "";
+      _cityControllerListForUpdate[index].text = city.name ?? '';
     });
-  }
-
-  onSelectCityDuringUpdate(index, city, setModalState) {
-    if (_selected_city_list_for_update[index] != null && city.id == _selected_city_list_for_update[index]!.id) {
-      setModalState(() {
-        _cityControllerListForUpdate[index].text = city.name;
-      });
-      return;
-    }
-    _selected_city_list_for_update[index] = city;
-    setState(() {});
-    setModalState(() {
-      _cityControllerListForUpdate[index].text = city.name;
-    });
-  }
-
-  _tabOption(int index, listIndex) {
-    switch (index) {
-      case 0:
-        buildShowUpdateFormDialog(context, listIndex);
-        break;
-      case 1:
-        onPressDelete(_shippingAddressList[listIndex].id);
-        break;
-      case 2:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) {
-              return MapLocation(address: _shippingAddressList[listIndex]);
-            },
-          ),
-        ).then((value) {
-          onPopped(value);
-        });
-        break;
-      default:
-        break;
-    }
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-    _mainScrollController.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: MyTheme.mainColor,
-      appBar: buildAppBar(context),
-      bottomNavigationBar: buildBottomAppBar(context),
-      body: RefreshIndicator(
-        color: MyTheme.accent_color,
-        backgroundColor: Colors.white,
-        onRefresh: _onRefresh,
-        displacement: 0,
-        child: CustomScrollView(
-          controller: _mainScrollController,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          slivers: [
-            SliverList(
-              delegate: SliverChildListDelegate([
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 05, 20, 16),
-                  child: Btn.minWidthFixHeight(
-                    minWidth: MediaQuery.of(context).size.width - 16,
-                    height: 90,
-                    color: Color(0xffFEF0D7),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8.0),
-                      side: BorderSide(
-                        color: Colors.amber.shade600,
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          "${AppLocalizations.of(context).no_address_is_added}",
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: MyTheme.dark_font_grey,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Icon(
-                          Icons.add_sharp,
-                          color: MyTheme.accent_color,
-                          size: 30,
-                        ),
+    final bool isRtl = app_language_rtl.$ ?? true;
+
+    return Directionality(
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: MyTheme.mainColor,
+        appBar: buildAppBar(context),
+        bottomNavigationBar: buildBottomAppBar(context),
+        body: SafeArea(
+          top: false,
+          child: RefreshIndicator(
+            color: MyTheme.accent_color,
+            backgroundColor: Colors.white,
+            onRefresh: _onRefresh,
+            displacement: 16,
+            child: CustomScrollView(
+              controller: _mainScrollController,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      if (is_logged_in.$ == true) ...[
+                        _buildAddAddressBanner(context),
+                        const SizedBox(height: 16),
                       ],
-                    ),
-                    onPressed: () {
-                      buildShowAddFormDialog(context);
-                    },
+                      buildAddressList(),
+                    ]),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18.0),
-                  child: buildAddressList(),
-                ),
-                SizedBox(height: 100),
-              ]),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    );
-  }
-
-  // Alart Dialog
-  Future buildShowAddFormDialog(BuildContext context) {
-    return showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (
-            BuildContext context,
-            StateSetter setModalState /*You can rename this!*/,
-          ) {
-            return AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              insetPadding: EdgeInsets.symmetric(horizontal: 10),
-              contentPadding: EdgeInsets.only(
-                top: 23.0,
-                left: 20.0,
-                right: 20.0,
-                bottom: 2.0,
-              ),
-              content: Container(
-                width: 400,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(5),
-                        child: Text(
-                          "${AppLocalizations.of(context).address_ucf} *",
-                          style: TextStyle(
-                            color: Color(0xff3E4447),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14.0),
-                        child: Container(
-                          height: 40,
-                          child: TextField(
-                            controller: _addressController,
-                            autofocus: false,
-                            maxLines: null,
-                            keyboardType: TextInputType.multiline,
-                            decoration: buildAddressInputDecoration(
-                              context,
-                              AppLocalizations.of(context).enter_address_ucf,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).country_ucf} *",
-                          style: TextStyle(
-                            color: Color(0xff3E4447),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14.0),
-                        child: SizedBox(
-                          height: 40,
-                          child: TypeAheadField(
-                            controller: _countryController,
-                            builder: (context, controller, focusNode) {
-                              return TextField(
-                                controller: controller,
-                                focusNode: focusNode,
-                                obscureText: false,
-                                decoration: buildAddressInputDecoration(
-                                  context,
-                                  AppLocalizations.of(
-                                    context,
-                                  )!
-                                      .enter_country_ucf,
-                                ),
-                              );
-                            },
-                            suggestionsCallback: (name) async {
-                              var countryResponse = await AddressRepository().getCountryList(name: name);
-                              return countryResponse.countries;
-                            },
-                            loadingBuilder: (context) {
-                              return Container(
-                                height: 50,
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    )!
-                                        .loading_countries_ucf,
-                                    style: TextStyle(
-                                      color: MyTheme.medium_grey,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            itemBuilder: (context, dynamic country) {
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  country.name,
-                                  style: TextStyle(color: MyTheme.font_grey),
-                                ),
-                              );
-                            },
-                            onSelected: (value) {
-                              onSelectCountryDuringAdd(value, setModalState);
-                            },
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).state_ucf} *",
-                          style: TextStyle(
-                            color: Color(0xff3E4447),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 40,
-                          child: TypeAheadField(
-                            builder: (context, controller, focusNode) {
-                              return TextField(
-                                controller: controller,
-                                focusNode: focusNode,
-                                obscureText: false,
-                                decoration: buildAddressInputDecoration(
-                                  context,
-                                  AppLocalizations.of(context).enter_state_ucf,
-                                ),
-                              );
-                            },
-                            controller: _stateController,
-                            suggestionsCallback: (name) async {
-                              if (_selected_country == null) {
-                                var stateResponse = await AddressRepository().getStateListByCountry(); // blank response
-                                return stateResponse.states;
-                              }
-                              var stateResponse = await AddressRepository().getStateListByCountry(
-                                country_id: _selected_country!.id,
-                                name: name,
-                              );
-                              return stateResponse.states;
-                            },
-                            loadingBuilder: (context) {
-                              return Container(
-                                height: 50,
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    )!
-                                        .loading_states_ucf,
-                                    style: TextStyle(
-                                      color: MyTheme.medium_grey,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            itemBuilder: (context, dynamic state) {
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  state.name,
-                                  style: TextStyle(color: MyTheme.font_grey),
-                                ),
-                              );
-                            },
-                            onSelected: (value) {
-                              onSelectStateDuringAdd(value, setModalState);
-                            },
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).city_ucf} *",
-                          style: TextStyle(
-                            color: Color(0xff3E4447),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 40,
-                          child: TypeAheadField(
-                            controller: _cityController,
-                            suggestionsCallback: (name) async {
-                              if (_selected_state == null) {
-                                var cityResponse = await AddressRepository().getCityListByState(); // blank response
-                                return cityResponse.cities;
-                              }
-                              var cityResponse = await AddressRepository().getCityListByState(
-                                state_id: _selected_state!.id,
-                                name: name,
-                              );
-                              return cityResponse.cities;
-                            },
-                            loadingBuilder: (context) {
-                              return Container(
-                                height: 50,
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    )!
-                                        .loading_cities_ucf,
-                                    style: TextStyle(
-                                      color: MyTheme.medium_grey,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            itemBuilder: (context, dynamic city) {
-                              //print(suggestion.toString());
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  city.name,
-                                  style: TextStyle(color: MyTheme.font_grey),
-                                ),
-                              );
-                            },
-                            onSelected: (value) {
-                              onSelectCityDuringAdd(value, setModalState);
-                            },
-                            builder: (context, controller, focusNode) {
-                              return TextField(
-                                controller: controller,
-                                focusNode: focusNode,
-                                obscureText: false,
-                                decoration: buildAddressInputDecoration(
-                                  context,
-                                  AppLocalizations.of(context).enter_city_ucf,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          AppLocalizations.of(context).postal_code,
-                          style: TextStyle(
-                            color: Color(0xff3E4447),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 40,
-                          child: TextField(
-                            controller: _postalCodeController,
-                            autofocus: false,
-                            decoration: buildAddressInputDecoration(
-                              context,
-                              AppLocalizations.of(
-                                context,
-                              )!
-                                  .enter_postal_code_ucf,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          AppLocalizations.of(context).phone_ucf,
-                          style: TextStyle(
-                            color: Color(0xff3E4447),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Container(
-                          height: 40,
-                          child: TextField(
-                            controller: _phoneController,
-                            autofocus: false,
-                            decoration: buildAddressInputDecoration(
-                              context,
-                              AppLocalizations.of(context).enter_phone_number,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: Btn.minWidthFixHeight(
-                        minWidth: 75,
-                        height: 40,
-                        color: Color.fromRGBO(253, 253, 253, 1),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6.0),
-                          side: BorderSide(color: MyTheme.light_grey, width: 1),
-                        ),
-                        child: Text(
-                          LangText(context).local.close_ucf,
-                          style: TextStyle(
-                            color: MyTheme.accent_color,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context, rootNavigator: true).pop();
-                        },
-                      ),
-                    ),
-                    SizedBox(width: 1),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 28.0),
-                      child: Btn.minWidthFixHeight(
-                        minWidth: 75,
-                        height: 40,
-                        color: MyTheme.accent_color,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6.0),
-                        ),
-                        child: Text(
-                          LangText(context).local.add_ucf,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () {
-                          onAddressAdd(context);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  InputDecoration buildAddressInputDecoration(BuildContext context, hintText) {
-    return InputDecoration(
-      filled: true,
-      fillColor: Color(0xffF6F7F8),
-      hintText: hintText,
-      hintStyle: TextStyle(fontSize: 12.0, color: Color(0xff999999)),
-      enabledBorder: OutlineInputBorder(
-        borderSide: BorderSide(color: MyTheme.noColor, width: 0.5),
-        borderRadius: const BorderRadius.all(const Radius.circular(6.0)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderSide: BorderSide(color: MyTheme.noColor, width: 1.0),
-        borderRadius: const BorderRadius.all(const Radius.circular(6.0)),
-      ),
-      contentPadding: EdgeInsets.only(left: 8.0, top: 6.0, bottom: 6.0),
-    );
-  }
-
-  Future buildShowUpdateFormDialog(BuildContext context, index) {
-    return showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (
-            BuildContext context,
-            StateSetter setModalState /*You can rename this!*/,
-          ) {
-            return AlertDialog(
-              backgroundColor: Colors.white,
-              insetPadding: EdgeInsets.symmetric(horizontal: 10),
-              contentPadding: EdgeInsets.only(
-                top: 36.0,
-                left: 36.0,
-                right: 36.0,
-                bottom: 2.0,
-              ),
-              content: Container(
-                width: 400,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).address_ucf} *",
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 55,
-                          child: TextField(
-                            controller: _addressControllerListForUpdate[index],
-                            autofocus: false,
-                            maxLines: null,
-                            keyboardType: TextInputType.multiline,
-                            decoration: buildAddressInputDecoration(
-                              context,
-                              AppLocalizations.of(context).enter_address_ucf,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).country_ucf} *",
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 40,
-                          child: TypeAheadField(
-                              controller: _countryControllerListForUpdate[index],
-                              suggestionsCallback: (name) async {
-                                var countryResponse = await AddressRepository().getCountryList(name: name);
-                                return countryResponse.countries;
-                              },
-                              loadingBuilder: (context) {
-                                return Container(
-                                  height: 50,
-                                  child: Center(
-                                    child: Text(
-                                      AppLocalizations.of(
-                                        context,
-                                      )!
-                                          .loading_countries_ucf,
-                                      style: TextStyle(
-                                        color: MyTheme.medium_grey,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                              itemBuilder: (context, dynamic country) {
-                                return ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    country.name,
-                                    style: TextStyle(color: MyTheme.font_grey),
-                                  ),
-                                );
-                              },
-                              onSelected: (value) {
-                                onSelectCountryDuringUpdate(index, value, setModalState);
-                              }),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).state_ucf} *",
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: SizedBox(
-                          height: 40,
-                          child: TypeAheadField(
-                            controller: _stateControllerListForUpdate[index],
-                            suggestionsCallback: (name) async {
-                              if (_selected_country_list_for_update[index] == null) {
-                                return [];
-                              }
-                              var stateResponse = await AddressRepository().getStateListByCountry(
-                                country_id: _selected_country_list_for_update[index].id,
-                                name: name,
-                              );
-                              return stateResponse.states;
-                            },
-                            loadingBuilder: (context) {
-                              return Container(
-                                height: 50,
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    )!
-                                        .loading_states_ucf,
-                                    style: TextStyle(
-                                      color: MyTheme.medium_grey,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            itemBuilder: (context, dynamic state) {
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  state.name,
-                                  style: TextStyle(color: MyTheme.font_grey),
-                                ),
-                              );
-                            },
-                            onSelected: (value) {
-                              onSelectStateDuringUpdate(index, value, setModalState);
-                            },
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          "${AppLocalizations.of(context).city_ucf} *",
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 40,
-                          child: TypeAheadField(
-                            controller: _cityControllerListForUpdate[index],
-                            suggestionsCallback: (name) async {
-                              if (_selected_state_list_for_update[index] == null) {
-                                return [];
-                              }
-                              var cityResponse = await AddressRepository().getCityListByState(
-                                state_id: _selected_state_list_for_update[index]!.id,
-                                name: name,
-                              );
-                              return cityResponse.cities;
-                            },
-                            loadingBuilder: (context) {
-                              return Container(
-                                height: 50,
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    )!
-                                        .loading_cities_ucf,
-                                    style: TextStyle(
-                                      color: MyTheme.medium_grey,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            itemBuilder: (context, dynamic city) {
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  city.name,
-                                  style: TextStyle(color: MyTheme.font_grey),
-                                ),
-                              );
-                            },
-                            onSelected: (value) {
-                              onSelectCityDuringUpdate(index, value, setModalState);
-                            },
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          AppLocalizations.of(context).postal_code,
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Container(
-                          height: 40,
-                          child: TextField(
-                            controller: _postalCodeControllerListForUpdate[index],
-                            autofocus: false,
-                            decoration: buildAddressInputDecoration(
-                              context,
-                              AppLocalizations.of(
-                                context,
-                              )!
-                                  .enter_postal_code_ucf,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          AppLocalizations.of(context).phone_ucf,
-                          style: TextStyle(
-                            color: MyTheme.font_grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Container(
-                          height: 40,
-                          child: TextField(
-                            controller: _phoneControllerListForUpdate[index],
-                            autofocus: false,
-                            decoration: buildAddressInputDecoration(
-                              context,
-                              AppLocalizations.of(context).enter_phone_number,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: Btn.minWidthFixHeight(
-                        minWidth: 75,
-                        height: 40,
-                        color: Color.fromRGBO(253, 253, 253, 1),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6.0),
-                          side: BorderSide(
-                            color: MyTheme.light_grey,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Text(
-                          AppLocalizations.of(context).close_all_capital,
-                          style: TextStyle(
-                            color: MyTheme.accent_color,
-                            fontSize: 13,
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context, rootNavigator: true).pop();
-                        },
-                      ),
-                    ),
-                    SizedBox(width: 1),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 28.0),
-                      child: Btn.minWidthFixHeight(
-                        minWidth: 75,
-                        height: 40,
-                        color: MyTheme.accent_color,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6.0),
-                        ),
-                        child: Text(
-                          AppLocalizations.of(context).update_all_capital,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () {
-                          onAddressUpdate(
-                            context,
-                            index,
-                            _shippingAddressList[index].id,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
-      },
     );
   }
 
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
       backgroundColor: MyTheme.mainColor,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       scrolledUnderElevation: 0.0,
+      elevation: 0.0,
       centerTitle: false,
-      leading: Builder(
-        builder: (context) => IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color: MyTheme.dark_font_grey,
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      titleSpacing: 0,
+      leading: UsefulElements.backButton(context),
+      title: Row(
         children: [
-          Text(
-            AppLocalizations.of(context).addresses_of_user,
-            style: TextStyle(
-              fontSize: 16,
-              color: Color(0xff3E4447),
-              fontWeight: FontWeight.bold,
+          Flexible(
+            child: Text(
+              AppLocalizations.of(context).addresses_of_user,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                color: MyTheme.dark_font_grey,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          Text(
-            "* ${AppLocalizations.of(context).double_tap_on_an_address_to_make_it_default}",
-            style: TextStyle(fontSize: 12, color: Color(0xff6B7377)),
-          ),
+          if (_shippingAddressList.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(
+                color: MyTheme.accent_color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${_shippingAddressList.length}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: MyTheme.accent_color,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
-      elevation: 0.0,
-      titleSpacing: 0,
     );
   }
 
-  buildAddressList() {
-    if (is_logged_in == false) {
-      return Container(
-        height: 100,
-        child: Center(
-          child: Text(
-            AppLocalizations.of(context).you_need_to_log_in,
-            style: TextStyle(color: MyTheme.font_grey),
+  Widget _buildAddAddressBanner(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          _clearAddFormFields();
+          buildShowAddFormDialog(context);
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: MyTheme.accent_color.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: MyTheme.accent_color.withValues(alpha: 0.45),
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  color: MyTheme.accent_color,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  AppLocalizations.of(context).add_new_address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    color: MyTheme.accent_color,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget buildAddressList() {
+    final bool isRtl = app_language_rtl.$ ?? true;
+
+    if (is_logged_in.$ == false) {
+      return _buildStateCard(
+        icon: Icons.location_off_outlined,
+        message: AppLocalizations.of(context).you_need_to_log_in,
+        actionLabel: AppLocalizations.of(context).login_ucf,
+        onAction: () => context.push("/users/login"),
       );
-    } else if (_isInitial && _shippingAddressList.length == 0) {
-      return SingleChildScrollView(
-        child: ShimmerHelper().buildListShimmer(
-          item_count: 5,
-          item_height: 100.0,
-        ),
-      );
-    } else if (_shippingAddressList.length > 0) {
-      return SingleChildScrollView(
-        child: ListView.separated(
-          separatorBuilder: (context, index) {
-            return SizedBox(height: 16);
-          },
-          itemCount: _shippingAddressList.length,
-          scrollDirection: Axis.vertical,
-          physics: NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          itemBuilder: (context, index) {
-            return buildAddressItemCard(index);
-          },
-        ),
-      );
-    } else if (!_isInitial && _shippingAddressList.length == 0) {
-      return Container(
-        height: 100,
-        child: Center(
-          child: Text(
-            AppLocalizations.of(context).no_address_is_added,
-            style: TextStyle(color: MyTheme.font_grey),
+    }
+
+    if (_isInitial && _shippingAddressList.isEmpty) {
+      return Column(
+        children: List.generate(
+          3,
+          (i) => Padding(
+            padding: EdgeInsets.only(bottom: i == 2 ? 0 : 12),
+            child: ShimmerHelper().buildBasicShimmer(height: 150, radius: 16),
           ),
         ),
       );
     }
-    return Container(); // Should not be reached
+
+    if (_errorMessage != null && _shippingAddressList.isEmpty) {
+      return _buildStateCard(
+        icon: Icons.wifi_off_rounded,
+        message: isRtl
+            ? 'تعذر تحميل العناوين، يرجى المحاولة مرة أخرى'
+            : 'Unable to load addresses, please try again',
+        actionLabel: isRtl ? 'إعادة المحاولة' : 'Retry',
+        onAction: () => fetchShippingAddressList(showLoader: true),
+      );
+    }
+
+    if (_shippingAddressList.isEmpty) {
+      return _buildStateCard(
+        icon: Icons.location_on_outlined,
+        message: AppLocalizations.of(context).no_address_is_added,
+      );
+    }
+
+    return ListView.separated(
+      separatorBuilder: (_, __) => const SizedBox(height: 14),
+      itemCount: _shippingAddressList.length,
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      itemBuilder: (context, index) => buildAddressItemCard(index),
+    );
   }
 
-  GestureDetector buildAddressItemCard(index) {
+  Widget _buildStateCard({
+    required IconData icon,
+    required String message,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: MyTheme.light_grey),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: MyTheme.accent_color.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: MyTheme.accent_color, size: 26),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: MyTheme.dark_font_grey,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 18),
+            Material(
+              color: MyTheme.accent_color,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onAction();
+                },
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minHeight: 44, minWidth: 160),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    actionLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget buildAddressItemCard(int index) {
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final dynamic item = _shippingAddressList[index];
+    final int? itemId = item.id as int?;
+    final bool isDefault = _defaultShippingAddress == itemId;
+    final bool isSwitching = _switchingDefaultId == itemId;
+    final bool isDeleting = _deletingId == itemId;
+
+    final String addressLine = (item.address ?? '').toString().trim();
+    final String city = (item.city_name ?? '').toString().trim();
+    final String state = (item.state_name ?? '').toString().trim();
+    final String country = (item.country_name ?? '').toString().trim();
+    final String postalCode = (item.postal_code ?? '').toString().trim();
+    final String phone = (item.phone ?? '').toString().trim();
+
+    final String locationSummary = [city, state, country]
+        .where((part) => part.isNotEmpty)
+        .join('، ');
+
     return GestureDetector(
       onDoubleTap: () {
-        if (_default_shipping_address != _shippingAddressList[index].id) {
-          onAddressSwitch(_shippingAddressList[index].id);
+        if (itemId != null && !isDefault) {
+          onAddressSwitch(itemId);
         }
       },
       child: AnimatedContainer(
-        duration: Duration(milliseconds: 400),
-        decoration: BoxDecorations.buildBoxDecoration_1().copyWith(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: _default_shipping_address == _shippingAddressList[index].id ? MyTheme.accent_color : MyTheme.light_grey,
-            width: _default_shipping_address == _shippingAddressList[index].id ? 1.0 : 0.0,
+            color: isDefault ? MyTheme.accent_color : MyTheme.light_grey,
+            width: isDefault ? 1.5 : 1.0,
           ),
         ),
-        child: Stack(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Top header: default badge or set-as-default button
             Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+              child: Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 75,
-                          child: Text(
-                            AppLocalizations.of(context).address_ucf,
-                            style: TextStyle(
-                              color: const Color(0xff6B7377),
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 175,
-                          child: Text(
-                            _shippingAddressList[index].address,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: MyTheme.dark_grey,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: isDefault
+                          ? MyTheme.accent_color.withValues(alpha: 0.12)
+                          : MyTheme.mainColor,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.location_on_outlined,
+                      size: 18,
+                      color: isDefault
+                          ? MyTheme.accent_color
+                          : MyTheme.dark_font_grey,
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 75,
-                          child: Text(
-                            AppLocalizations.of(context).city_ucf,
-                            style: TextStyle(
-                              color: const Color(0xff6B7377),
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 200,
-                          child: Text(
-                            _shippingAddressList[index].city_name,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: MyTheme.dark_grey,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      addressLine.isNotEmpty
+                          ? addressLine
+                          : AppLocalizations.of(context).address_ucf,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: MyTheme.dark_font_grey,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 75,
-                          child: Text(
-                            AppLocalizations.of(context).state_ucf,
-                            style: TextStyle(
-                              color: const Color(0xff6B7377),
-                              fontWeight: FontWeight.normal,
+                  const SizedBox(width: 8),
+                  if (isDefault)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: MyTheme.accent_color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 14,
+                            color: MyTheme.accent_color,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isRtl ? 'الافتراضي' : 'Default',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: MyTheme.accent_color,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
-                        Container(
-                          width: 200,
-                          child: Text(
-                            _shippingAddressList[index].state_name,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: MyTheme.dark_grey,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        ],
+                      ),
+                    )
+                  else
+                    Material(
+                      color: MyTheme.mainColor,
+                      borderRadius: BorderRadius.circular(20),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: (itemId == null || isSwitching)
+                            ? null
+                            : () => onAddressSwitch(itemId),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 34),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
                           ),
+                          alignment: Alignment.center,
+                          child: isSwitching
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: MyTheme.accent_color,
+                                  ),
+                                )
+                              : Text(
+                                  isRtl ? 'تعيين كافتراضي' : 'Set default',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: MyTheme.dark_font_grey,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 75,
-                          child: Text(
-                            AppLocalizations.of(context).country_ucf,
-                            style: TextStyle(
-                              color: const Color(0xff6B7377),
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 200,
-                          child: Text(
-                            _shippingAddressList[index].country_name,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: MyTheme.dark_grey,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 75,
-                          child: Text(
-                            AppLocalizations.of(context).postal_code,
-                            style: TextStyle(
-                              color: const Color(0xff6B7377),
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 200,
-                          child: Text(
-                            _shippingAddressList[index].postal_code,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: MyTheme.dark_grey,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 75,
-                          child: Text(
-                            AppLocalizations.of(context).phone_ucf,
-                            style: TextStyle(
-                              color: const Color(0xff6B7377),
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 200,
-                          child: Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              _shippingAddressList[index].phone,
-                              maxLines: 2,
-                              style: TextStyle(
-                                color: MyTheme.dark_grey,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
-            app_language_rtl.$!
-                ? Positioned(
-                    left: 0.0,
-                    top: 10.0,
-                    child: showOptions(listIndex: index),
-                  )
-                : Positioned(
-                    right: 0.0,
-                    top: 10.0,
-                    child: showOptions(listIndex: index),
+            // Address details
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (locationSummary.isNotEmpty)
+                    _buildDetailRow(
+                      label: AppLocalizations.of(context).city_ucf,
+                      value: locationSummary,
+                    ),
+                  if (postalCode.isNotEmpty)
+                    _buildDetailRow(
+                      label: AppLocalizations.of(context).postal_code,
+                      value: postalCode,
+                    ),
+                  if (phone.isNotEmpty)
+                    _buildDetailRow(
+                      label: AppLocalizations.of(context).phone_ucf,
+                      value: phone,
+                      isLtrValue: true,
+                    ),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: MyTheme.light_grey),
+            // Bottom action strip
+            Row(
+              children: [
+                Expanded(
+                  child: _buildCardActionButton(
+                    icon: Icons.edit_outlined,
+                    label: AppLocalizations.of(context).edit_ucf,
+                    color: MyTheme.dark_font_grey,
+                    onTap: () => buildShowUpdateFormDialog(context, index),
                   ),
+                ),
+                Container(width: 1, height: 24, color: MyTheme.light_grey),
+                Expanded(
+                  child: _buildCardActionButton(
+                    icon: Icons.pin_drop_outlined,
+                    label: AppLocalizations.of(context).add_location_ucf,
+                    color: MyTheme.accent_color,
+                    onTap: () async {
+                      final updated = await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => MapLocation(address: item),
+                        ),
+                      );
+                      if (updated == true && mounted) {
+                        fetchShippingAddressList(showLoader: false);
+                      }
+                    },
+                  ),
+                ),
+                Container(width: 1, height: 24, color: MyTheme.light_grey),
+                Expanded(
+                  child: _buildCardActionButton(
+                    icon: Icons.delete_outline_rounded,
+                    label: AppLocalizations.of(context).delete_ucf,
+                    color: MyTheme.brick_red,
+                    isLoading: isDeleting,
+                    onTap: itemId == null ? null : () => onPressDelete(itemId),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  buildBottomAppBar(BuildContext context) {
-    return Visibility(
-      visible: widget.from_shipping_info,
-      child: BottomAppBar(
-        color: Colors.transparent,
-        child: Container(
-          height: 50,
-          child: Btn.minWidthFixHeight(
-            minWidth: MediaQuery.of(context).size.width,
-            height: 50,
-            color: MyTheme.accent_color,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(0.0),
-            ),
+  Widget _buildDetailRow({
+    required String label,
+    required String value,
+    bool isLtrValue = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 84,
             child: Text(
-              AppLocalizations.of(context).back_to_shipping_info,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: MyTheme.font_grey,
+                fontWeight: FontWeight.w500,
               ),
             ),
-            onPressed: () {
-              return Navigator.of(context).pop();
-            },
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget showOptions({listIndex, productId}) {
-    return Container(
-      width: 45,
-      child: PopupMenuButton<MenuOptions>(
-        offset: Offset(-25, 0),
-        child: Padding(
-          padding: EdgeInsets.zero,
-          child: Container(
-            width: 45,
-            padding: EdgeInsets.symmetric(horizontal: 15),
-            alignment: Alignment.topRight,
-            child: Image.asset(
-              "assets/more.png",
-              width: 4,
-              height: 16,
-              fit: BoxFit.contain,
-              color: MyTheme.grey_153,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: isLtrValue
+                  ? Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: MyTheme.dark_font_grey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  : Text(
+                      value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: MyTheme.dark_font_grey,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
             ),
-          ),
-        ),
-        onSelected: (MenuOptions result) {
-          _tabOption(result.index, listIndex);
-        },
-        itemBuilder: (BuildContext context) => <PopupMenuEntry<MenuOptions>>[
-          PopupMenuItem<MenuOptions>(
-            value: MenuOptions.Edit,
-            child: Text(AppLocalizations.of(context).edit_ucf),
-          ),
-          PopupMenuItem<MenuOptions>(
-            value: MenuOptions.Delete,
-            child: Text(AppLocalizations.of(context).delete_ucf),
-          ),
-          PopupMenuItem<MenuOptions>(
-            value: MenuOptions.AddLocation,
-            child: Text(AppLocalizations.of(context).add_location_ucf),
           ),
         ],
       ),
     );
   }
-}
 
-enum MenuOptions { Edit, Delete, AddLocation }
+  Widget _buildCardActionButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    bool isLoading = false,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 46),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          alignment: Alignment.center,
+          child: isLoading
+              ? SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: color,
+                  ),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 17, color: color),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> buildShowAddFormDialog(BuildContext context) {
+    return _showAddressFormSheet(
+      context: context,
+      title: AppLocalizations.of(context).add_new_address,
+      submitLabel: LangText(context).local.add_ucf,
+      addressController: _addressController,
+      countryController: _countryController,
+      stateController: _stateController,
+      cityController: _cityController,
+      postalCodeController: _postalCodeController,
+      phoneController: _phoneController,
+      countrySuggestions: (name) async {
+        try {
+          final res = await AddressRepository().getCountryList(name: name);
+          return res.countries ?? [];
+        } catch (_) {
+          return [];
+        }
+      },
+      stateSuggestions: (name) async {
+        if (_selectedCountry == null) return [];
+        try {
+          final res = await AddressRepository().getStateListByCountry(
+            country_id: _selectedCountry!.id,
+            name: name,
+          );
+          return res.states ?? [];
+        } catch (_) {
+          return [];
+        }
+      },
+      citySuggestions: (name) async {
+        if (_selectedState == null) return [];
+        try {
+          final res = await AddressRepository().getCityListByState(
+            state_id: _selectedState!.id,
+            name: name,
+          );
+          return res.cities ?? [];
+        } catch (_) {
+          return [];
+        }
+      },
+      onSelectCountry: onSelectCountryDuringAdd,
+      onSelectState: onSelectStateDuringAdd,
+      onSelectCity: onSelectCityDuringAdd,
+      onSubmit: onAddressAdd,
+    );
+  }
+
+  Future<void> buildShowUpdateFormDialog(BuildContext context, int index) {
+    final int id = _shippingAddressList[index].id as int;
+    return _showAddressFormSheet(
+      context: context,
+      title: AppLocalizations.of(context).edit_ucf,
+      submitLabel: AppLocalizations.of(context).update_all_capital,
+      addressController: _addressControllerListForUpdate[index],
+      countryController: _countryControllerListForUpdate[index],
+      stateController: _stateControllerListForUpdate[index],
+      cityController: _cityControllerListForUpdate[index],
+      postalCodeController: _postalCodeControllerListForUpdate[index],
+      phoneController: _phoneControllerListForUpdate[index],
+      countrySuggestions: (name) async {
+        try {
+          final res = await AddressRepository().getCountryList(name: name);
+          return res.countries ?? [];
+        } catch (_) {
+          return [];
+        }
+      },
+      stateSuggestions: (name) async {
+        final selectedCountry = _selectedCountryListForUpdate[index];
+        if (selectedCountry == null) return [];
+        try {
+          final res = await AddressRepository().getStateListByCountry(
+            country_id: selectedCountry.id,
+            name: name,
+          );
+          return res.states ?? [];
+        } catch (_) {
+          return [];
+        }
+      },
+      citySuggestions: (name) async {
+        final selectedState = _selectedStateListForUpdate[index];
+        if (selectedState == null) return [];
+        try {
+          final res = await AddressRepository().getCityListByState(
+            state_id: selectedState.id,
+            name: name,
+          );
+          return res.cities ?? [];
+        } catch (_) {
+          return [];
+        }
+      },
+      onSelectCountry: (country, setModalState) =>
+          onSelectCountryDuringUpdate(index, country, setModalState),
+      onSelectState: (state, setModalState) =>
+          onSelectStateDuringUpdate(index, state, setModalState),
+      onSelectCity: (city, setModalState) =>
+          onSelectCityDuringUpdate(index, city, setModalState),
+      onSubmit: (modalCtx, setModalState) =>
+          onAddressUpdate(modalCtx, setModalState, index, id),
+    );
+  }
+
+  Future<void> _showAddressFormSheet({
+    required BuildContext context,
+    required String title,
+    required String submitLabel,
+    required TextEditingController addressController,
+    required TextEditingController countryController,
+    required TextEditingController stateController,
+    required TextEditingController cityController,
+    required TextEditingController postalCodeController,
+    required TextEditingController phoneController,
+    required Future<List<Country>> Function(String) countrySuggestions,
+    required Future<List<MyState>> Function(String) stateSuggestions,
+    required Future<List<City>> Function(String) citySuggestions,
+    required void Function(Country, StateSetter) onSelectCountry,
+    required void Function(MyState, StateSetter) onSelectState,
+    required void Function(City, StateSetter) onSelectCity,
+    required Future<void> Function(BuildContext, StateSetter) onSubmit,
+  }) {
+    final bool isRtl = app_language_rtl.$ ?? true;
+
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setModalState) {
+            final double keyboardInset = MediaQuery.viewInsetsOf(ctx).bottom;
+            final double bottomSafe = MediaQuery.paddingOf(ctx).bottom;
+
+            return Directionality(
+              textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.88,
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: MyTheme.light_grey,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: MyTheme.dark_font_grey,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 44,
+                            ),
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              color: MyTheme.font_grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: MyTheme.light_grey),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          keyboardInset + bottomSafe + 20,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildFormLabel(
+                              "${AppLocalizations.of(ctx).address_ucf} *",
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: addressController,
+                              maxLines: 2,
+                              minLines: 1,
+                              keyboardType: TextInputType.multiline,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: MyTheme.dark_font_grey,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              decoration: buildAddressInputDecoration(
+                                ctx,
+                                AppLocalizations.of(ctx).enter_address_ucf,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildFormLabel(
+                              "${AppLocalizations.of(ctx).country_ucf} *",
+                            ),
+                            const SizedBox(height: 6),
+                            TypeAheadField<Country>(
+                              controller: countryController,
+                              suggestionsCallback: countrySuggestions,
+                              builder: (context, controller, focusNode) {
+                                return TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: MyTheme.dark_font_grey,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  decoration: buildAddressInputDecoration(
+                                    ctx,
+                                    AppLocalizations.of(ctx).enter_country_ucf,
+                                  ),
+                                );
+                              },
+                              loadingBuilder: (context) => Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Center(
+                                  child: Text(
+                                    AppLocalizations.of(ctx)
+                                        .loading_countries_ucf,
+                                    style:
+                                        TextStyle(color: MyTheme.medium_grey),
+                                  ),
+                                ),
+                              ),
+                              itemBuilder: (context, Country country) {
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    country.name ?? '',
+                                    style: TextStyle(
+                                      color: MyTheme.dark_font_grey,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onSelected: (value) =>
+                                  onSelectCountry(value, setModalState),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildFormLabel(
+                              "${AppLocalizations.of(ctx).state_ucf} *",
+                            ),
+                            const SizedBox(height: 6),
+                            TypeAheadField<MyState>(
+                              controller: stateController,
+                              suggestionsCallback: stateSuggestions,
+                              builder: (context, controller, focusNode) {
+                                return TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: MyTheme.dark_font_grey,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  decoration: buildAddressInputDecoration(
+                                    ctx,
+                                    AppLocalizations.of(ctx).enter_state_ucf,
+                                  ),
+                                );
+                              },
+                              loadingBuilder: (context) => Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Center(
+                                  child: Text(
+                                    AppLocalizations.of(ctx).loading_states_ucf,
+                                    style:
+                                        TextStyle(color: MyTheme.medium_grey),
+                                  ),
+                                ),
+                              ),
+                              itemBuilder: (context, MyState state) {
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    state.name ?? '',
+                                    style: TextStyle(
+                                      color: MyTheme.dark_font_grey,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onSelected: (value) =>
+                                  onSelectState(value, setModalState),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildFormLabel(
+                              "${AppLocalizations.of(ctx).city_ucf} *",
+                            ),
+                            const SizedBox(height: 6),
+                            TypeAheadField<City>(
+                              controller: cityController,
+                              suggestionsCallback: citySuggestions,
+                              builder: (context, controller, focusNode) {
+                                return TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: MyTheme.dark_font_grey,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  decoration: buildAddressInputDecoration(
+                                    ctx,
+                                    AppLocalizations.of(ctx).enter_city_ucf,
+                                  ),
+                                );
+                              },
+                              loadingBuilder: (context) => Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Center(
+                                  child: Text(
+                                    AppLocalizations.of(ctx).loading_cities_ucf,
+                                    style:
+                                        TextStyle(color: MyTheme.medium_grey),
+                                  ),
+                                ),
+                              ),
+                              itemBuilder: (context, City city) {
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    city.name ?? '',
+                                    style: TextStyle(
+                                      color: MyTheme.dark_font_grey,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onSelected: (value) =>
+                                  onSelectCity(value, setModalState),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildFormLabel(
+                              AppLocalizations.of(ctx).postal_code,
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: postalCodeController,
+                              keyboardType: TextInputType.number,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: MyTheme.dark_font_grey,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              decoration: buildAddressInputDecoration(
+                                ctx,
+                                AppLocalizations.of(ctx).enter_postal_code_ucf,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildFormLabel(
+                              AppLocalizations.of(ctx).phone_ucf,
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: phoneController,
+                              keyboardType: TextInputType.phone,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: MyTheme.dark_font_grey,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              decoration: buildAddressInputDecoration(
+                                ctx,
+                                AppLocalizations.of(ctx).enter_phone_number,
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: Material(
+                                    color: MyTheme.mainColor,
+                                    borderRadius: BorderRadius.circular(12),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: () => Navigator.of(ctx).pop(),
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          LangText(ctx).local.close_ucf,
+                                          style: TextStyle(
+                                            color: MyTheme.dark_font_grey,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 5,
+                                  child: Material(
+                                    color: MyTheme.accent_color,
+                                    borderRadius: BorderRadius.circular(12),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: _isSubmitting
+                                          ? null
+                                          : () => onSubmit(ctx, setModalState),
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: _isSubmitting
+                                            ? const SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2.2,
+                                                  color: Colors.white,
+                                                ),
+                                              )
+                                            : Text(
+                                                submitLabel,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildFormLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: MyTheme.dark_font_grey,
+        fontWeight: FontWeight.w600,
+        fontSize: 12.5,
+      ),
+    );
+  }
+
+  InputDecoration buildAddressInputDecoration(
+    BuildContext context,
+    String hintText,
+  ) {
+    return InputDecoration(
+      filled: true,
+      fillColor: MyTheme.mainColor.withValues(alpha: 0.55),
+      hintText: hintText,
+      hintStyle: const TextStyle(fontSize: 13.0, color: MyTheme.grey_153),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      enabledBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: MyTheme.light_grey),
+        borderRadius: const BorderRadius.all(Radius.circular(12.0)),
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderSide: BorderSide(color: MyTheme.accent_color, width: 1.4),
+        borderRadius: BorderRadius.all(Radius.circular(12.0)),
+      ),
+    );
+  }
+
+  Widget? buildBottomAppBar(BuildContext context) {
+    if (!widget.from_shipping_info) return null;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: MyTheme.light_grey)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Material(
+            color: MyTheme.accent_color,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                Navigator.of(context).pop();
+              },
+              child: Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: 48),
+                alignment: Alignment.center,
+                child: Text(
+                  AppLocalizations.of(context).back_to_shipping_info,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

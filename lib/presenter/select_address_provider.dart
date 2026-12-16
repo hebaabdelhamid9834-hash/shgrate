@@ -1,10 +1,9 @@
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
-import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
-import 'package:flutter/material.dart';
-
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/repositories/address_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/checkout/shipping_info.dart';
+import 'package:flutter/material.dart';
 
 class SelectAddressProvider with ChangeNotifier {
   ScrollController mainScrollController = ScrollController();
@@ -13,8 +12,18 @@ class SelectAddressProvider with ChangeNotifier {
   List<dynamic> shippingAddressList = [];
   bool isVisible = true;
   bool faceData = false;
+  bool hasError = false;
+  bool isProceeding = false;
+  bool _isDisposed = false;
   double mWidth = 0;
   double mHeight = 0;
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
 
   void init(BuildContext context) {
     if (is_logged_in.$ == true) {
@@ -24,94 +33,123 @@ class SelectAddressProvider with ChangeNotifier {
 
   @override
   void dispose() {
-    super.dispose();
+    _isDisposed = true;
     mainScrollController.dispose();
+    super.dispose();
   }
 
-  void fetchAll(BuildContext context) {
+  Future<void> fetchAll(BuildContext context) async {
     if (is_logged_in.$ == true) {
-      fetchShippingAddressList(context);
+      await fetchShippingAddressList(context);
     }
   }
 
   Future<void> fetchShippingAddressList(BuildContext context) async {
     reset();
-    var addressResponse = await AddressRepository().getAddressList();
-    shippingAddressList.addAll(addressResponse.addresses);
-    if (shippingAddressList.isNotEmpty) {
-      selectedShippingAddress = shippingAddressList[0].id;
+    try {
+      final addressResponse = await AddressRepository().getAddressList();
+      if (_isDisposed) return;
 
-      for (var address in shippingAddressList) {
-        if (address.set_default == 1) {
-          selectedShippingAddress = address.id;
+      shippingAddressList.addAll(addressResponse.addresses ?? []);
+      if (shippingAddressList.isNotEmpty) {
+        selectedShippingAddress = shippingAddressList[0].id;
+
+        for (var address in shippingAddressList) {
+          if (address.set_default == 1) {
+            selectedShippingAddress = address.id;
+          }
         }
       }
+      hasError = false;
+    } catch (_) {
+      hasError = true;
+    } finally {
+      faceData = true;
+      notifyListeners();
     }
-    faceData = true;
-    notifyListeners();
   }
 
   void reset() {
     shippingAddressList.clear();
     faceData = false;
+    hasError = false;
     selectedShippingAddress = 0;
     notifyListeners();
   }
 
   Future<void> onRefresh(BuildContext context) async {
-    reset();
     if (is_logged_in.$ == true) {
-      fetchAll(context);
+      await fetchAll(context);
+    } else {
+      reset();
     }
   }
 
-  void onPopped(value, BuildContext context) {
-    reset();
+  void onPopped(dynamic value, BuildContext context) {
     fetchAll(context);
   }
 
   void afterAddingAnAddress(BuildContext context) {
-    reset();
     fetchAll(context);
   }
 
-  void shippingInfoCardFnc(index, BuildContext context) {
+  void shippingInfoCardFnc(int index, BuildContext context) {
+    if (index < 0 || index >= shippingAddressList.length) return;
     if (selectedShippingAddress != shippingAddressList[index].id) {
       selectedShippingAddress = shippingAddressList[index].id;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   Future<void> onPressProceed(BuildContext context) async {
-    if (selectedShippingAddress == 0) {
+    if (isProceeding) return;
+
+    if (selectedShippingAddress == 0 || selectedShippingAddress == null) {
       ToastComponent.showDialog(
         LangText(context).local.choose_an_address_or_pickup_point,
       );
       return;
     }
 
-    late var addressUpdateInCartResponse;
+    isProceeding = true;
+    notifyListeners();
 
-    if (selectedShippingAddress != 0) {
-      addressUpdateInCartResponse = await AddressRepository()
+    try {
+      final addressUpdateInCartResponse = await AddressRepository()
           .getAddressUpdateInCartResponse(address_id: selectedShippingAddress);
-    }
-    if (addressUpdateInCartResponse.result == false) {
+
+      if (!context.mounted) return;
+
+      if (addressUpdateInCartResponse.result == false) {
+        ToastComponent.showDialog(
+          addressUpdateInCartResponse.message,
+        );
+        return;
+      }
+
       ToastComponent.showDialog(
         addressUpdateInCartResponse.message,
       );
-      return;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ShippingInfo(),
+        ),
+      ).then((value) {
+        if (context.mounted) {
+          onPopped(value, context);
+        }
+      });
+    } catch (_) {
+      if (context.mounted) {
+        ToastComponent.showDialog(
+          LangText(context).local.network_error,
+        );
+      }
+    } finally {
+      isProceeding = false;
+      notifyListeners();
     }
-
-    ToastComponent.showDialog(
-      addressUpdateInCartResponse.message,
-    );
-
-    Navigator.push(context, MaterialPageRoute(builder: (context) {
-      return ShippingInfo();
-    })).then((value) {
-      onPopped(value, context);
-    });
   }
 }
-
