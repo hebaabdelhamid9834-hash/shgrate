@@ -58,7 +58,21 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
     final int safeIndex = _activeIndex.clamp(0, imageCount - 1);
 
     return Container(
-      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+        border: Border(
+          bottom: BorderSide(color: MyTheme.light_grey, width: 1),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: Stack(
         children: [
           CarouselSlider(
@@ -82,27 +96,59 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
                 });
               },
             ),
-            items: images.map(
-              (i) {
+            items: List.generate(
+              imageCount,
+              (itemIndex) {
+                final i = images[itemIndex];
                 return Builder(
                   builder: (BuildContext context) {
                     return InkWell(
                       onTap: () {
-                        openPhotoDialog(context, i);
+                        openPhotoDialog(context, i, initialIndex: itemIndex);
                       },
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 62, 20, 34),
-                        child: SizedBox(
-                          height: double.infinity,
+                        padding: EdgeInsets.fromLTRB(
+                          10,
+                          54,
+                          10,
+                          imageCount > 1 ? 74 : 14,
+                        ),
+                        child: Image.network(
+                          i.toString(),
+                          fit: BoxFit.contain,
                           width: double.infinity,
-                          child: FadeInImage.assetNetwork(
-                            placeholder: 'assets/placeholder_rectangle.png',
-                            image: i,
+                          height: double.infinity,
+                          frameBuilder: (
+                            BuildContext context,
+                            Widget child,
+                            int? frame,
+                            bool wasSynchronouslyLoaded,
+                          ) {
+                            if (wasSynchronouslyLoaded) return child;
+                            return AnimatedOpacity(
+                              opacity: frame == null ? 0.0 : 1.0,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOut,
+                              child: child,
+                            );
+                          },
+                          loadingBuilder: (
+                            BuildContext context,
+                            Widget child,
+                            ImageChunkEvent? loadingProgress,
+                          ) {
+                            if (loadingProgress == null) return child;
+                            return ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: ShimmerHelper().buildBasicShimmer(
+                                height: double.infinity,
+                                width: double.infinity,
+                              ),
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => Image.asset(
+                            'assets/placeholder_rectangle.png',
                             fit: BoxFit.contain,
-                            imageErrorBuilder: (_, __, ___) => Image.asset(
-                              'assets/placeholder_rectangle.png',
-                              fit: BoxFit.contain,
-                            ),
                           ),
                         ),
                       ),
@@ -110,33 +156,121 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
                   },
                 );
               },
-            ).toList(),
+            ),
+          ),
+          PositionedDirectional(
+            start: 16,
+            bottom: 14,
+            child: Material(
+              color: Colors.white.withOpacity(0.92),
+              shape: CircleBorder(
+                side: BorderSide(color: MyTheme.light_grey, width: 1),
+              ),
+              elevation: 0,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  openPhotoDialog(
+                    context,
+                    images[safeIndex],
+                    initialIndex: safeIndex,
+                  );
+                },
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.08),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.zoom_in_rounded,
+                      size: 20,
+                      color: MyTheme.dark_font_grey,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
           if (imageCount > 1)
             Positioned(
-              left: 0,
-              right: 0,
+              left: 62,
+              right: 74,
               bottom: 12,
-              child: IgnorePointer(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(
-                    imageCount,
-                    (index) {
-                      final bool isActive = safeIndex == index;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        width: isActive ? 20.0 : 6.0,
-                        height: 6.0,
-                        margin: const EdgeInsets.symmetric(horizontal: 3.0),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(4),
-                          color: isActive
-                              ? MyTheme.accent_color
-                              : MyTheme.medium_grey.withOpacity(0.55),
-                        ),
-                      );
-                    },
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.92),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: MyTheme.light_grey),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.08),
+                        blurRadius: 12,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(
+                        imageCount,
+                        (index) {
+                          final bool isActive = safeIndex == index;
+                          return GestureDetector(
+                            onTap: () {
+                              widget.carouselController?.animateToPage(
+                                index,
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOutCubic,
+                              );
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 44,
+                              height: 44,
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: isActive
+                                      ? MyTheme.accent_color
+                                      : MyTheme.light_grey,
+                                  width: isActive ? 2 : 1,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: FadeInImage.assetNetwork(
+                                  placeholder: 'assets/placeholder.png',
+                                  image: images[index],
+                                  fit: BoxFit.contain,
+                                  imageErrorBuilder: (_, __, ___) =>
+                                      Image.asset(
+                                    'assets/placeholder.png',
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -144,12 +278,12 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
           if (imageCount > 1)
             PositionedDirectional(
               end: 16,
-              bottom: 12,
+              bottom: 16,
               child: IgnorePointer(
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 4,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(0.55),
@@ -171,50 +305,161 @@ class _ProductSliderImageWidgetState extends State<ProductSliderImageWidget> {
     );
   }
 
-  openPhotoDialog(BuildContext context, path) => showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return Dialog(
-            insetPadding: EdgeInsets.zero,
-            backgroundColor: Colors.black,
-            child: Stack(
-              children: [
-                PhotoView(
-                  backgroundDecoration: const BoxDecoration(color: Colors.black),
-                  enableRotation: true,
-                  heroAttributes: const PhotoViewHeroAttributes(tag: "someTag"),
-                  imageProvider: NetworkImage(path),
-                ),
-                SafeArea(
-                  child: Align(
-                    alignment: AlignmentDirectional.topEnd,
+  openPhotoDialog(BuildContext context, path, {int initialIndex = 0}) {
+    final List galleryImages =
+        (widget.productImageList != null && widget.productImageList!.isNotEmpty)
+            ? widget.productImageList!
+            : [path];
+    final int safeStart = initialIndex.clamp(0, galleryImages.length - 1);
+    final PageController pageController = PageController(initialPage: safeStart);
+    int currentPage = safeStart;
+
+    return showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              insetPadding: EdgeInsets.zero,
+              backgroundColor: Colors.black,
+              child: Stack(
+                children: [
+                  PageView.builder(
+                    controller: pageController,
+                    itemCount: galleryImages.length,
+                    onPageChanged: (index) {
+                      setDialogState(() {
+                        currentPage = index;
+                      });
+                    },
+                    itemBuilder: (context, index) {
+                      return PhotoView(
+                        backgroundDecoration:
+                            const BoxDecoration(color: Colors.black),
+                        minScale: PhotoViewComputedScale.contained,
+                        maxScale: PhotoViewComputedScale.covered * 3.0,
+                        enableRotation: true,
+                        imageProvider:
+                            NetworkImage(galleryImages[index].toString()),
+                      );
+                    },
+                  ),
+                  SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.all(14.0),
-                      child: Material(
-                        color: MyTheme.medium_grey_50,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () {
-                            Navigator.of(context, rootNavigator: true).pop();
-                          },
-                          child: const SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Icon(
-                              Icons.close_rounded,
-                              color: MyTheme.white,
-                              size: 22,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14.0,
+                        vertical: 12.0,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          if (galleryImages.length > 1)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.55),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                "${currentPage + 1} / ${galleryImages.length}",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          Material(
+                            color: MyTheme.medium_grey_50,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                Navigator.of(context, rootNavigator: true).pop();
+                              },
+                              child: const SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  color: MyTheme.white,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (galleryImages.length > 1)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 16,
+                      child: SafeArea(
+                        top: false,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(
+                                galleryImages.length,
+                                (index) {
+                                  final bool isSelected = currentPage == index;
+                                  return GestureDetector(
+                                    onTap: () {
+                                      pageController.animateToPage(
+                                        index,
+                                        duration:
+                                            const Duration(milliseconds: 260),
+                                        curve: Curves.easeOutCubic,
+                                      );
+                                    },
+                                    child: Container(
+                                      width: 48,
+                                      height: 48,
+                                      margin: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? MyTheme.accent_color
+                                              : Colors.white54,
+                                          width: isSelected ? 2 : 1,
+                                        ),
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(7),
+                                        child: Image.network(
+                                          galleryImages[index].toString(),
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      );
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }

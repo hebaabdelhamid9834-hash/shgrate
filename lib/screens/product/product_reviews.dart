@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:active_ecommerce_cms_demo_app/custom/btn.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
@@ -157,7 +156,7 @@ class _ProductReviewsState extends State<ProductReviews> {
                         padding: const EdgeInsets.all(16.0),
                         child: buildProductReviewsList(),
                       ),
-                      const SizedBox(height: 140),
+                      const SizedBox(height: 165),
                     ]),
                   ),
                 ],
@@ -180,19 +179,21 @@ class _ProductReviewsState extends State<ProductReviews> {
 
   buildBottomBar(BuildContext context) {
     return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.95),
+            color: Colors.white.withOpacity(0.97),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             border: Border(
               top: BorderSide(color: MyTheme.light_grey, width: 1),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 14,
-                offset: const Offset(0, -4),
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 18,
+                offset: const Offset(0, -6),
               ),
             ],
           ),
@@ -200,7 +201,21 @@ class _ProductReviewsState extends State<ProductReviews> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 12.0),
-              child: buildGiveReviewSection(context),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: MyTheme.light_grey,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  buildGiveReviewSection(context),
+                ],
+              ),
             ),
           ),
         ),
@@ -239,6 +254,163 @@ class _ProductReviewsState extends State<ProductReviews> {
     );
   }
 
+  Widget _buildRatingSummaryCard() {
+    final int count = _reviewList.length;
+    double sum = 0;
+    final Map<int, int> counts = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
+    for (final r in _reviewList) {
+      final double rating = (r.rating ?? 0).toDouble();
+      sum += rating;
+      final int star = rating.round().clamp(1, 5);
+      counts[star] = (counts[star] ?? 0) + 1;
+    }
+    final double average = count > 0 ? sum / count : 0.0;
+    final int totalDisplay = _totalData ?? count;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: MyTheme.light_grey, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                average.toStringAsFixed(1),
+                style: TextStyle(
+                  color: MyTheme.dark_font_grey,
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 6),
+              RatingBar(
+                itemSize: 16.0,
+                ignoreGestures: true,
+                initialRating: average,
+                direction: Axis.horizontal,
+                allowHalfRating: true,
+                itemCount: 5,
+                ratingWidget: RatingWidget(
+                  full: const Icon(Icons.star_rounded, color: Colors.amber),
+                  half:
+                      const Icon(Icons.star_half_rounded, color: Colors.amber),
+                  empty: const Icon(
+                    Icons.star_rounded,
+                    color: Color.fromRGBO(224, 224, 225, 1),
+                  ),
+                ),
+                itemPadding: const EdgeInsets.symmetric(horizontal: 0.5),
+                onRatingUpdate: (_) {},
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: MyTheme.mainColor,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  "$totalDisplay ${AppLocalizations.of(context).reviews_ucf}",
+                  style: TextStyle(
+                    color: MyTheme.font_grey,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Container(
+            height: 68,
+            width: 1,
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            color: MyTheme.light_grey,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(5, (i) {
+                final int star = 5 - i;
+                final int starCount = counts[star] ?? 0;
+                final double ratio = count > 0 ? starCount / count : 0.0;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2.5),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        child: Text(
+                          "$star",
+                          style: TextStyle(
+                            color: MyTheme.dark_font_grey,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.star_rounded,
+                          size: 13, color: Colors.amber),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Container(
+                            height: 6,
+                            color: MyTheme.mainColor,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FractionallySizedBox(
+                              widthFactor: ratio,
+                              child: Container(
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: MyTheme.golden,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 22,
+                        child: Text(
+                          "$starCount",
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: MyTheme.font_grey,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   buildProductReviewsList() {
     if (_isInitial && _reviewList.isEmpty) {
       return SingleChildScrollView(
@@ -248,51 +420,63 @@ class _ProductReviewsState extends State<ProductReviews> {
         ),
       );
     } else if (_reviewList.isNotEmpty) {
-      return SingleChildScrollView(
-        child: ListView.builder(
-          controller: scrollController,
-          itemCount: _reviewList.length,
-          scrollDirection: Axis.vertical,
-          physics: const NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          itemBuilder: (context, index) {
-            return buildProductReviewsItem(index);
-          },
-        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildRatingSummaryCard(),
+          ListView.builder(
+            controller: scrollController,
+            itemCount: _reviewList.length,
+            scrollDirection: Axis.vertical,
+            physics: const NeverScrollableScrollPhysics(),
+            shrinkWrap: true,
+            itemBuilder: (context, index) {
+              return buildProductReviewsItem(index);
+            },
+          ),
+        ],
       );
     } else if (_totalData == 0) {
       return Padding(
-        padding: const EdgeInsets.only(top: 60.0),
+        padding: const EdgeInsets.only(top: 52.0),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 38),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 16,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.rate_review_outlined,
-                size: 44,
-                color: MyTheme.medium_grey,
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: MyTheme.accent_color.withOpacity(0.1),
+                ),
+                child: const Icon(
+                  Icons.rate_review_rounded,
+                  size: 32,
+                  color: MyTheme.accent_color,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Text(
                 AppLocalizations.of(context).no_reviews_yet_be_the_first,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: MyTheme.font_grey,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  color: MyTheme.dark_font_grey,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -305,18 +489,19 @@ class _ProductReviewsState extends State<ProductReviews> {
   }
 
   buildProductReviewsItem(index) {
+    final double itemRating = (_reviewList[index].rating ?? 0).toDouble();
     return Container(
       margin: const EdgeInsets.only(bottom: 12.0),
-      padding: const EdgeInsets.all(14.0),
+      padding: const EdgeInsets.all(16.0),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: MyTheme.light_grey, width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -327,8 +512,8 @@ class _ProductReviewsState extends State<ProductReviews> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               Container(
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
@@ -359,7 +544,7 @@ class _ProductReviewsState extends State<ProductReviews> {
                       maxLines: 1,
                       style: TextStyle(
                         color: MyTheme.dark_font_grey,
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.35,
                         fontWeight: FontWeight.w700,
                       ),
@@ -376,30 +561,36 @@ class _ProductReviewsState extends State<ProductReviews> {
                 ),
               ),
               const SizedBox(width: 8),
-              RatingBar(
-                itemSize: 14.0,
-                ignoreGestures: true,
-                initialRating: _reviewList[index].rating,
-                direction: Axis.horizontal,
-                allowHalfRating: false,
-                itemCount: 5,
-                ratingWidget: RatingWidget(
-                  full: const Icon(Icons.star_rounded, color: Colors.amber),
-                  half:
-                      const Icon(Icons.star_half_rounded, color: Colors.amber),
-                  empty: const Icon(
-                    Icons.star_rounded,
-                    color: Color.fromRGBO(224, 224, 225, 1),
-                  ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xffFFF4E8),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                itemPadding: const EdgeInsets.symmetric(horizontal: 0.5),
-                onRatingUpdate: (rating) {
-                  //print(rating);
-                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      size: 14,
+                      color: Colors.amber,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      itemRating.toStringAsFixed(1),
+                      style: TextStyle(
+                        color: MyTheme.dark_font_grey,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           buildExpandableDescription(index),
         ],
       ),
@@ -419,44 +610,54 @@ class _ProductReviewsState extends State<ProductReviews> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: MyTheme.font_grey,
-                  fontSize: 13.5,
-                  height: 1.5,
+                  fontSize: 14,
+                  height: 1.55,
                 ),
               ),
               expanded: Text(
                 _reviewList[index].comment,
                 style: TextStyle(
                   color: MyTheme.font_grey,
-                  fontSize: 13.5,
-                  height: 1.5,
+                  fontSize: 14,
+                  height: 1.55,
                 ),
               ),
             ),
             if (_reviewList[index].comment.length > 100)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  Builder(
+              Padding(
+                padding: const EdgeInsets.only(top: 6.0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Builder(
                     builder: (context) {
                       var controller = ExpandableController.of(context)!;
-                      return Btn.basic(
-                        child: Text(
-                          !controller.expanded
-                              ? AppLocalizations.of(context).view_more
-                              : AppLocalizations.of(context).show_less_ucf,
-                          style: const TextStyle(
-                            color: MyTheme.accent_color,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () {
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
                           controller.toggle();
                         },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: MyTheme.mainColor,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            !controller.expanded
+                                ? AppLocalizations.of(context).view_more
+                                : AppLocalizations.of(context).show_less_ucf,
+                            style: const TextStyle(
+                              color: MyTheme.accent_color,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       );
                     },
                   ),
-                ],
+                ),
               ),
           ],
         ),
@@ -483,23 +684,47 @@ class _ProductReviewsState extends State<ProductReviews> {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 10.0),
-          child: RatingBar.builder(
-            itemSize: 24.0,
-            initialRating: _my_rating,
-            minRating: 1,
-            direction: Axis.horizontal,
-            allowHalfRating: false,
-            itemCount: 5,
-            glowColor: Colors.amber,
-            itemPadding: const EdgeInsets.symmetric(horizontal: 4.0),
-            itemBuilder: (context, _) {
-              return const Icon(Icons.star_rounded, color: Colors.amber);
-            },
-            onRatingUpdate: (rating) {
-              setState(() {
-                _my_rating = rating;
-              });
-            },
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              RatingBar.builder(
+                itemSize: 28.0,
+                initialRating: _my_rating,
+                minRating: 1,
+                direction: Axis.horizontal,
+                allowHalfRating: false,
+                itemCount: 5,
+                glowColor: Colors.amber,
+                itemPadding: const EdgeInsets.symmetric(horizontal: 4.0),
+                itemBuilder: (context, _) {
+                  return const Icon(Icons.star_rounded, color: Colors.amber);
+                },
+                onRatingUpdate: (rating) {
+                  setState(() {
+                    _my_rating = rating;
+                  });
+                },
+              ),
+              if (_my_rating > 0) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xffFFF4E8),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    "${_my_rating.toInt()} / 5",
+                    style: TextStyle(
+                      color: MyTheme.golden,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         Row(
@@ -507,7 +732,7 @@ class _ProductReviewsState extends State<ProductReviews> {
           children: [
             Expanded(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44, maxHeight: 96),
+                constraints: const BoxConstraints(minHeight: 46, maxHeight: 96),
                 child: TextField(
                   autofocus: false,
                   maxLines: null,
@@ -519,32 +744,31 @@ class _ProductReviewsState extends State<ProductReviews> {
                   ),
                   decoration: InputDecoration(
                     filled: true,
-                    fillColor: const Color.fromRGBO(251, 251, 251, 1),
+                    fillColor: MyTheme.mainColor,
                     hintText:
                         AppLocalizations.of(context).type_your_review_here,
                     hintStyle: TextStyle(
                       fontSize: 13.5,
-                      color: MyTheme.textfield_grey,
+                      color: MyTheme.font_grey,
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderSide: BorderSide(
-                        color: MyTheme.textfield_grey,
-                        width: 0.8,
-                      ),
-                      borderRadius:
-                          const BorderRadius.all(Radius.circular(22.0)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(
-                        color: MyTheme.accent_color,
+                        color: MyTheme.light_grey,
                         width: 1.0,
                       ),
                       borderRadius:
-                          const BorderRadius.all(Radius.circular(22.0)),
+                          const BorderRadius.all(Radius.circular(24.0)),
+                    ),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(
+                        color: MyTheme.accent_color,
+                        width: 1.2,
+                      ),
+                      borderRadius: BorderRadius.all(Radius.circular(24.0)),
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16.0,
-                      vertical: 10.0,
+                      vertical: 11.0,
                     ),
                   ),
                 ),
@@ -554,19 +778,21 @@ class _ProductReviewsState extends State<ProductReviews> {
             Material(
               color: MyTheme.accent_color,
               shape: const CircleBorder(),
+              elevation: 2,
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () {
+                  HapticFeedback.lightImpact();
                   onTapReviewSubmit(context);
                 },
                 child: const SizedBox(
-                  width: 44,
-                  height: 44,
+                  width: 46,
+                  height: 46,
                   child: Center(
                     child: Icon(
                       Icons.send_rounded,
                       color: Colors.white,
-                      size: 18,
+                      size: 19,
                     ),
                   ),
                 ),
