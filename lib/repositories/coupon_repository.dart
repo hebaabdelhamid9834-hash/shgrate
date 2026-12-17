@@ -30,8 +30,8 @@ class CouponRepository {
         url: url,
         headers: {
           "Content-Type": "application/json",
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!
+          "Authorization": "Bearer ${access_token.$ ?? ''}",
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: postBody,
         middleware: BannedUser());
@@ -51,8 +51,8 @@ class CouponRepository {
         url: url,
         headers: {
           "Content-Type": "application/json",
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!
+          "Authorization": "Bearer ${access_token.$ ?? ''}",
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: postBody,
         middleware: BannedUser());

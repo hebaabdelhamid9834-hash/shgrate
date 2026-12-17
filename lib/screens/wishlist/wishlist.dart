@@ -5,9 +5,11 @@ import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/wishlist_repository.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/main.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/wishlist/widgets/wishlist_grid_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:go_router/go_router.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
@@ -190,7 +192,20 @@ class _WishlistState extends State<Wishlist> with SafeSetStateMixin<Wishlist>{
       icon: Icons.favorite_border_rounded,
       message: AppLocalizations.of(context).no_item_is_available,
       actionLabel: isRtl ? 'تصفح المنتجات' : 'Browse Products',
-      onAction: () => Navigator.of(context).maybePop(),
+      onAction: () {
+        HapticFeedback.lightImpact();
+        Main.requestTab(0);
+        final router = GoRouter.maybeOf(context);
+        if (router != null &&
+            router.routerDelegate.currentConfiguration.uri.path != '/') {
+          router.go('/');
+          return;
+        }
+        final navigator = Navigator.maybeOf(context);
+        if (navigator != null && navigator.canPop()) {
+          navigator.popUntil((route) => route.isFirst);
+        }
+      },
     );
   }
 

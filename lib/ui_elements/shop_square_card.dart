@@ -1,7 +1,8 @@
-import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/seller_details.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 
 class ShopSquareCard extends StatefulWidget {
@@ -29,12 +30,12 @@ class _ShopSquareCardState extends State<ShopSquareCard> {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: MyTheme.light_grey, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.045),
+            color: Colors.black.withValues(alpha: 0.045),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -42,11 +43,12 @@ class _ShopSquareCardState extends State<ShopSquareCard> {
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           onTap: () {
+            HapticFeedback.lightImpact();
             Navigator.push(
               context,
               MaterialPageRoute(
@@ -67,7 +69,7 @@ class _ShopSquareCardState extends State<ShopSquareCard> {
                       height: 82,
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: MyTheme.mainColor.withOpacity(0.6),
+                        color: MyTheme.mainColor.withValues(alpha: 0.65),
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: MyTheme.light_grey, width: 1),
                       ),
@@ -139,43 +141,64 @@ class _ShopSquareCardState extends State<ShopSquareCard> {
   }
 
   Widget _buildRating() {
-    return SizedBox(
-      height: 15,
-      child: RatingBar(
-        ignoreGestures: true,
-        initialRating: widget.stars ?? 0.0,
-        maxRating: 5,
-        direction: Axis.horizontal,
-        itemSize: 14.0,
-        itemCount: 5,
-        ratingWidget: RatingWidget(
-          full: const Icon(Icons.star, color: Colors.amber),
-          half: const Icon(Icons.star_half, color: Colors.amber),
-          empty: const Icon(Icons.star, color: Color.fromRGBO(224, 224, 225, 1)),
+    final rating = widget.stars ?? 0.0;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RatingBar(
+          ignoreGestures: true,
+          initialRating: rating,
+          maxRating: 5,
+          allowHalfRating: true,
+          direction: Axis.horizontal,
+          itemSize: 14.0,
+          itemCount: 5,
+          ratingWidget: RatingWidget(
+            full: const Icon(Icons.star_rounded, color: Colors.amber),
+            half: const Icon(Icons.star_half_rounded, color: Colors.amber),
+            empty: const Icon(
+              Icons.star_rounded,
+              color: Color.fromRGBO(224, 224, 225, 1),
+            ),
+          ),
+          onRatingUpdate: (_) {},
         ),
-        onRatingUpdate: (newValue) {},
-      ),
+        if (rating > 0) ...[
+          const SizedBox(width: 4),
+          Text(
+            rating.toStringAsFixed(1),
+            style: const TextStyle(
+              color: MyTheme.font_grey,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ],
     );
   }
 
   Widget _buildVisitStoreButton() {
     return Container(
-      height: 32,
+      height: 34,
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.amber),
-        color: MyTheme.amber,
+        border: Border.all(
+          color: MyTheme.accent_color.withValues(alpha: 0.3),
+        ),
+        color: MyTheme.accent_color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         AppLocalizations.of(context).visit_store_ucf,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
+        style: const TextStyle(
           fontSize: 11.5,
-          color: Colors.amber.shade700,
+          color: MyTheme.accent_color,
           fontWeight: FontWeight.w700,
         ),
       ),

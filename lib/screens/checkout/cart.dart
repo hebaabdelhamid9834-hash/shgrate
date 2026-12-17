@@ -463,6 +463,7 @@ class _CartState extends State<Cart> {
         itemBuilder: (context, index) {
           final shop = cartProvider.shopList[index];
           return Column(
+            key: ValueKey(shop.ownerId ?? shop.name ?? index),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(

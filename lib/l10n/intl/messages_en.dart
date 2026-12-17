@@ -278,10 +278,8 @@ class MessageLookup extends MessageLookupByLibrary {
       "Choose Delivery",
     ),
     "choose_file": MessageLookupByLibrary.simpleMessage("Choose File"),
-    "city_required": MessageLookupByLibrary.simpleMessage(
-      "City Name  Required",
-    ),
-    "city_ucf": MessageLookupByLibrary.simpleMessage("City"),
+    "city_required": MessageLookupByLibrary.simpleMessage("Area Required"),
+    "city_ucf": MessageLookupByLibrary.simpleMessage("Area"),
     "classified_ads_ucf": MessageLookupByLibrary.simpleMessage(
       "Classified Ads",
     ),
@@ -446,7 +444,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ended_ucf": MessageLookupByLibrary.simpleMessage("Ended"),
     "enter_address_ucf": MessageLookupByLibrary.simpleMessage("Enter Address"),
     "enter_amount_ucf": MessageLookupByLibrary.simpleMessage("Enter Amount"),
-    "enter_city_ucf": MessageLookupByLibrary.simpleMessage("Enter City"),
+    "enter_city_ucf": MessageLookupByLibrary.simpleMessage("Select Area"),
     "enter_correct_email": MessageLookupByLibrary.simpleMessage(
       "Enter Correct Email",
     ),
@@ -468,7 +466,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "Enter Postal Code",
     ),
     "enter_reason_ucf": MessageLookupByLibrary.simpleMessage("Enter Reason"),
-    "enter_state_ucf": MessageLookupByLibrary.simpleMessage("Enter State"),
+    "enter_state_ucf": MessageLookupByLibrary.simpleMessage(
+      "Select Governorate",
+    ),
     "enter_the_code": MessageLookupByLibrary.simpleMessage("Enter the code"),
     "enter_the_code_sent": MessageLookupByLibrary.simpleMessage(
       "Enter the code sent",
@@ -616,7 +616,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "less": MessageLookupByLibrary.simpleMessage("Less"),
     "load_more_ucf": MessageLookupByLibrary.simpleMessage("Load More"),
     "loading_cities_ucf": MessageLookupByLibrary.simpleMessage(
-      "Loading Cities ...",
+      "Loading Areas ...",
     ),
     "loading_countries_ucf": MessageLookupByLibrary.simpleMessage(
       "Loading Countries ...",
@@ -649,7 +649,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Loading More Shops ...",
     ),
     "loading_states_ucf": MessageLookupByLibrary.simpleMessage(
-      "Loading States ...",
+      "Loading Governorates ...",
     ),
     "loading_suggestions": MessageLookupByLibrary.simpleMessage(
       "Loading suggestions...",
@@ -774,7 +774,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "No category is available",
     ),
     "no_city_available": MessageLookupByLibrary.simpleMessage(
-      "No city available",
+      "No area available",
     ),
     "no_country_available": MessageLookupByLibrary.simpleMessage(
       "No country available",
@@ -856,7 +856,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "No shop is available",
     ),
     "no_state_available": MessageLookupByLibrary.simpleMessage(
-      "No state available",
+      "No governorate available",
     ),
     "no_subcategories_available": MessageLookupByLibrary.simpleMessage(
       "No sub categories available",
@@ -1228,16 +1228,18 @@ class MessageLookup extends MessageLookupByLibrary {
     "see_details_all_lower": MessageLookupByLibrary.simpleMessage(
       "see details",
     ),
-    "select_a_city": MessageLookupByLibrary.simpleMessage("Select a city"),
+    "select_a_city": MessageLookupByLibrary.simpleMessage("Select an area"),
     "select_a_country": MessageLookupByLibrary.simpleMessage(
       "Select a country",
     ),
     "select_a_country_first": MessageLookupByLibrary.simpleMessage(
       "Select a country first",
     ),
-    "select_a_state": MessageLookupByLibrary.simpleMessage("Select a state"),
+    "select_a_state": MessageLookupByLibrary.simpleMessage(
+      "Select a governorate",
+    ),
     "select_a_state_first": MessageLookupByLibrary.simpleMessage(
-      "Select a state first",
+      "Select a governorate first",
     ),
     "select_all": MessageLookupByLibrary.simpleMessage("Select All"),
     "select_payment_option_ucf": MessageLookupByLibrary.simpleMessage(
@@ -1349,9 +1351,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "sort_ucf": MessageLookupByLibrary.simpleMessage("Sort"),
     "starting_bid_ucf": MessageLookupByLibrary.simpleMessage("Starting Bid"),
     "state_required": MessageLookupByLibrary.simpleMessage(
-      "State Name  Required",
+      "Governorate Required",
     ),
-    "state_ucf": MessageLookupByLibrary.simpleMessage("State"),
+    "state_ucf": MessageLookupByLibrary.simpleMessage("Governorate"),
     "status_ucf": MessageLookupByLibrary.simpleMessage("Status"),
     "stock_visibility_state_ucf": MessageLookupByLibrary.simpleMessage(
       "Stock Visibility State",

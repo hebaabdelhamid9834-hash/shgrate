@@ -1,19 +1,21 @@
-import 'package:active_ecommerce_cms_demo_app/custom/box_decorations.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/flash_deal_response.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
-import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/flash_deal_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/flash_deal/flash_deal_products.dart';
+import 'package:active_ecommerce_cms_demo_app/screens/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_countdown_timer/index.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shimmer/shimmer.dart';
 
 class FlashDealList extends StatefulWidget {
   const FlashDealList({super.key});
@@ -22,319 +24,643 @@ class FlashDealList extends StatefulWidget {
   _FlashDealListState createState() => _FlashDealListState();
 }
 
-class _FlashDealListState extends State<FlashDealList> {
-  final List<CountdownTimerController> _timerControllerList = [];
+class _FlashDealListState extends State<FlashDealList>
+    with SafeSetStateMixin<FlashDealList> {
+  final List<FlashDealResponseDatum> _flashDeals = [];
+  final List<CountdownTimerController?> _timerControllers = [];
 
-  DateTime convertTimeStampToDateTime(int timeStamp) {
-    var dateToTimeStamp = DateTime.fromMillisecondsSinceEpoch(timeStamp * 1000);
-    return dateToTimeStamp;
+  bool _isLoading = true;
+  bool _hasError = false;
+
+  bool get _isArabic => (app_language.$ ?? 'ar') == 'ar';
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchFlashDeals();
+  }
+
+  @override
+  void dispose() {
+    _disposeTimerControllers();
+    super.dispose();
+  }
+
+  void _disposeTimerControllers() {
+    for (final controller in _timerControllers) {
+      controller?.dispose();
+    }
+    _timerControllers.clear();
+  }
+
+  Future<void> _fetchFlashDeals() async {
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
+
+    try {
+      final response = await FlashDealRepository().getFlashDeals();
+      if (!mounted) return;
+
+      final deals = response.flashDeals ?? <FlashDealResponseDatum>[];
+      _disposeTimerControllers();
+      for (final deal in deals) {
+        if (deal.date != null) {
+          final endTime = deal.date! * 1000;
+          _timerControllers.add(
+            CountdownTimerController(endTime: endTime, onEnd: () {}),
+          );
+        } else {
+          _timerControllers.add(null);
+        }
+      }
+
+      setState(() {
+        _flashDeals
+          ..clear()
+          ..addAll(deals);
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
+  }
+
+  void _goToHome() {
+    HapticFeedback.lightImpact();
+    Main.requestTab(0);
+    final router = GoRouter.maybeOf(context);
+    if (router != null &&
+        router.routerDelegate.currentConfiguration.uri.path != '/') {
+      router.go('/');
+      return;
+    }
+    final navigator = Navigator.maybeOf(context);
+    if (navigator != null && navigator.canPop()) {
+      navigator.popUntil((route) => route.isFirst);
+    }
+  }
+
+  String _formatPrice(String? raw) {
+    final value = (raw ?? '').trim();
+    if (value.isEmpty) return '';
+    if (SystemConfig.systemCurrency?.code != null &&
+        SystemConfig.systemCurrency?.symbol != null) {
+      return convertPrice(value);
+    }
+    return value;
+  }
+
+  bool _hasValidUrl(String? url) {
+    final trimmed = (url ?? '').trim();
+    return trimmed.startsWith('http://') || trimmed.startsWith('https://');
+  }
+
+  void _openDeal(FlashDealResponseDatum deal, CurrentRemainingTime? time) {
+    HapticFeedback.lightImpact();
+    if (time == null) {
+      AppSnackBar.warning(
+        AppLocalizations.of(context).flash_deal_has_ended,
+        context: context,
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FlashDealProducts(slug: deal.slug),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // print("object");
+    final bool isRtl = app_language_rtl.$ ?? true;
+    final local = AppLocalizations.of(context);
+
     return Directionality(
-      textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        appBar: buildAppBar(context),
         backgroundColor: MyTheme.mainColor,
-        body: buildFlashDealList(context),
+        appBar: _buildAppBar(context, local),
+        body: _buildBody(context, local, isRtl),
       ),
     );
   }
 
-  Widget buildFlashDealList(context) {
-    return FutureBuilder<FlashDealResponse>(
-      future: FlashDealRepository().getFlashDeals(),
-      builder: (context, AsyncSnapshot<FlashDealResponse> snapshot) {
-        if (snapshot.connectionState == ConnectionState.done) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(AppLocalizations.of(context).network_error),
-            );
-          } else if (snapshot.data == null) {
-            return Center(
-              child: Text(AppLocalizations.of(context).no_data_is_available),
-            );
-          } else if (snapshot.hasData) {
-            FlashDealResponse flashDealResponse = snapshot.data!;
-            return SingleChildScrollView(
-              child: ListView.separated(
-                separatorBuilder: (context, index) {
-                  return SizedBox(height: 20);
-                },
-                itemCount: flashDealResponse.flashDeals!.length,
-                scrollDirection: Axis.vertical,
-                physics: NeverScrollableScrollPhysics(),
-                shrinkWrap: true,
-                itemBuilder: (context, index) {
-                  return buildFlashDealListItem(flashDealResponse, index);
-                },
+  AppBar _buildAppBar(BuildContext context, AppLocalizations local) {
+    return AppBar(
+      backgroundColor: MyTheme.mainColor,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      elevation: 0,
+      centerTitle: false,
+      titleSpacing: 0,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
+      leading: UsefulElements.backButton(context),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              local.flash_deals_ucf,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                color: MyTheme.dark_font_grey,
+                fontWeight: FontWeight.w700,
               ),
-            );
-          }
-        }
-        return buildShimmer();
-      },
+            ),
+          ),
+          if (!_isLoading && _flashDeals.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: MyTheme.accent_color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${_flashDeals.length}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: MyTheme.accent_color,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
-  CustomScrollView buildShimmer() {
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: ListView.separated(
-            separatorBuilder: (context, index) {
-              return SizedBox(height: 20);
-            },
-            itemCount: 20,
-            scrollDirection: Axis.vertical,
-            physics: const NeverScrollableScrollPhysics(),
-            shrinkWrap: true,
-            itemBuilder: (context, index) {
-              return buildFlashDealListItemShimmer();
-            },
+  Widget _buildBody(
+    BuildContext context,
+    AppLocalizations local,
+    bool isRtl,
+  ) {
+    if (_isLoading && _flashDeals.isEmpty) {
+      return _buildShimmerList();
+    }
+
+    if (_hasError && _flashDeals.isEmpty) {
+      return RefreshIndicator(
+        color: MyTheme.accent_color,
+        backgroundColor: MyTheme.white,
+        onRefresh: _fetchFlashDeals,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 48, 20, 100),
+          child: _buildStateCard(
+            icon: Icons.wifi_off_rounded,
+            iconColor: MyTheme.brick_red,
+            iconBg: MyTheme.brick_red.withValues(alpha: 0.10),
+            title: local.network_error,
+            subtitle: _isArabic
+                ? 'تعذر تحميل العروض السريعة، تحقق من الاتصال وحاول مجدداً.'
+                : 'Could not load flash deals. Check your connection and retry.',
+            actionLabel: _isArabic ? 'إعادة المحاولة' : 'Retry',
+            onAction: _fetchFlashDeals,
           ),
         ),
-      ],
+      );
+    }
+
+    if (_flashDeals.isEmpty) {
+      return RefreshIndicator(
+        color: MyTheme.accent_color,
+        backgroundColor: MyTheme.white,
+        onRefresh: _fetchFlashDeals,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 48, 20, 100),
+          child: _buildStateCard(
+            icon: Icons.bolt_rounded,
+            iconColor: MyTheme.golden,
+            iconBg: MyTheme.golden.withValues(alpha: 0.14),
+            title: _isArabic
+                ? 'لا توجد عروض سريعة حالياً'
+                : 'No active flash deals right now',
+            subtitle: _isArabic
+                ? 'تابعنا باستمرار لاكتشاف أقوى الخصومات المؤقتة فور إطلاقها.'
+                : 'Check back soon for new limited-time offers.',
+            actionLabel: _isArabic ? 'تصفح المنتجات' : 'Browse Products',
+            onAction: _goToHome,
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: MyTheme.accent_color,
+      backgroundColor: MyTheme.white,
+      onRefresh: _fetchFlashDeals,
+      child: ListView.separated(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 105),
+        itemCount: _flashDeals.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 16),
+        itemBuilder: (context, index) =>
+            _buildFlashDealCard(context, local, index, isRtl),
+      ),
     );
   }
 
-  String timeText(String txt, {default_length = 3}) {
-    var blankZeros = default_length == 3 ? "000" : "00";
-    var leadingZeros = "";
-    if (default_length == 3 && txt.length == 1) {
-      leadingZeros = "00";
-    } else if (default_length == 3 && txt.length == 2) {
-      leadingZeros = "0";
-    } else if (default_length == 2 && txt.length == 1) {
-      leadingZeros = "0";
-    }
-
-    var newtxt = (txt == "" || txt == null.toString()) ? blankZeros : txt;
-
-    if (default_length > txt.length) {
-      newtxt = leadingZeros + newtxt;
-    }
-
-    return newtxt;
+  Widget _buildStateCard({
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBg,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: MyTheme.light_grey),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: iconBg,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 34, color: iconColor),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: MyTheme.dark_font_grey,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: MyTheme.font_grey,
+            ),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 46,
+            child: ElevatedButton(
+              onPressed: onAction,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: MyTheme.accent_color,
+                foregroundColor: MyTheme.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                actionLabel,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: MyTheme.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
-  buildFlashDealListItem(FlashDealResponse flashDealResponse, index) {
-    DateTime end = convertTimeStampToDateTime(
-      flashDealResponse.flashDeals![index].date!,
-    ); // YYYY-mm-dd
-    DateTime now = DateTime.now();
-    int diff = end.difference(now).inMilliseconds;
-    int endTime = diff + now.millisecondsSinceEpoch;
-
-    void onEnd() {}
-
-    CountdownTimerController timeController = CountdownTimerController(
-      endTime: endTime,
-      onEnd: onEnd,
-    );
-    _timerControllerList.add(timeController);
-
-    return SizedBox(
-      // color: MyTheme.amber,
-      height: 340,
-      child: CountdownTimer(
-        controller: _timerControllerList[index],
-        widgetBuilder: (_, CurrentRemainingTime? time) {
-          return GestureDetector(
-            onTap: () {
-              if (time == null) {
-                ToastComponent.showDialog(
-                  AppLocalizations.of(context).flash_deal_has_ended,
-                );
-              } else {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) {
-                      return FlashDealProducts(
-                        slug: flashDealResponse.flashDeals![index].slug,
-                      );
-                    },
-                  ),
-                );
-              }
-            },
-            //flash deals time,product card
-            child: Stack(
+  Widget _buildShimmerList() {
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: 3,
+      separatorBuilder: (_, __) => const SizedBox(height: 16),
+      itemBuilder: (_, __) {
+        return Container(
+          decoration: BoxDecoration(
+            color: MyTheme.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: MyTheme.light_grey),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Shimmer.fromColors(
+            baseColor: MyTheme.shimmer_base,
+            highlightColor: MyTheme.shimmer_highlighted,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                buildFlashDealBanner(flashDealResponse, index),
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    width: DeviceInfo(context).width,
-                    height: 198,
-                    margin: EdgeInsets.symmetric(horizontal: 20),
-                    //decoration: BoxDecorations.buildBoxDecoration_1(),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.16),
-                          blurRadius: 20,
-                          offset: Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        Center(
-                          child: time == null
-                              ? Text(
-                                  AppLocalizations.of(context).ended_ucf,
-                                  style: TextStyle(
-                                    color: MyTheme.accent_color,
-                                    fontSize: 16.0,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                )
-                              : buildTimerRow(time),
-                        ),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          physics: BouncingScrollPhysics(),
-                          child: Container(
-                            padding: EdgeInsets.only(
-                              top: 0,
-                              left: 2,
-                              bottom: 17,
-                            ),
-                            width: 460,
-                            child: Wrap(
-                              //spacing: 10,
-                              runSpacing: 10,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              runAlignment: WrapAlignment.spaceBetween,
-                              alignment: WrapAlignment.start,
-
-                              children: List.generate(
-                                flashDealResponse.flashDeals![index].products!.products!.length,
-                                (productIndex) {
-                                  return buildFlashDealsProductItem(
-                                    flashDealResponse,
-                                    index,
-                                    productIndex,
-                                  );
-                                },
+                Container(
+                  height: 160,
+                  width: double.infinity,
+                  color: MyTheme.white,
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: List.generate(
+                          4,
+                          (i) => Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 10),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: const BoxDecoration(
+                                color: MyTheme.white,
+                                shape: BoxShape.circle,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: List.generate(
+                          2,
+                          (i) => Expanded(
+                            child: Container(
+                              height: 54,
+                              margin: EdgeInsetsDirectional.only(
+                                end: i == 0 ? 10 : 0,
+                              ),
+                              decoration: BoxDecoration(
+                                color: MyTheme.white,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
-  buildFlashDealListItemShimmer() {
-    return SizedBox(
-      height: 340,
-      child: Stack(
-        children: [
-          buildFlashDealBannerShimmer(),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              width: DeviceInfo(context).width,
-              height: 196,
-              margin: EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecorations.buildBoxDecoration_1(),
-              child: Column(
-                children: [
-                  Container(child: buildTimerRowRowShimmer()),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: BouncingScrollPhysics(),
-                    child: Container(
-                      padding: EdgeInsets.only(top: 0, left: 2, bottom: 16),
-                      width: 460,
-                      child: Wrap(
-                        //spacing: 10,
-                        runSpacing: 10,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        runAlignment: WrapAlignment.spaceBetween,
-                        alignment: WrapAlignment.start,
+  Widget _buildFlashDealCard(
+    BuildContext context,
+    AppLocalizations local,
+    int index,
+    bool isRtl,
+  ) {
+    final deal = _flashDeals[index];
+    final controller =
+        index < _timerControllers.length ? _timerControllers[index] : null;
+    final previewProducts = deal.products?.products ?? const <Product>[];
 
-                        children: List.generate(6, (productIndex) {
-                          return buildFlashDealsProductItemShimmer();
-                        }),
-                      ),
+    return CountdownTimer(
+      controller: controller,
+      widgetBuilder: (_, CurrentRemainingTime? time) {
+        return Material(
+          color: MyTheme.white,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _openDeal(deal, time),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: MyTheme.light_grey),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 168,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _hasValidUrl(deal.banner)
+                            ? FadeInImage.assetNetwork(
+                                placeholder: 'assets/placeholder_rectangle.png',
+                                image: deal.banner!.trim(),
+                                fit: BoxFit.cover,
+                                imageErrorBuilder: (_, __, ___) => Image.asset(
+                                  'assets/placeholder_rectangle.png',
+                                  fit: BoxFit.cover,
+                                ),
+                              )
+                            : Image.asset(
+                                'assets/placeholder_rectangle.png',
+                                fit: BoxFit.cover,
+                              ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.58),
+                              ],
+                              stops: const [0.45, 1.0],
+                            ),
+                          ),
+                        ),
+                        if ((deal.title ?? '').trim().isNotEmpty)
+                          PositionedDirectional(
+                            start: 14,
+                            end: 14,
+                            bottom: 12,
+                            child: Text(
+                              deal.title!.trim(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: MyTheme.white,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: time == null
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: MyTheme.brick_red
+                                            .withValues(alpha: 0.10),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.timer_off_outlined,
+                                            size: 15,
+                                            color: MyTheme.brick_red,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            local.ended_ucf,
+                                            style: const TextStyle(
+                                              color: MyTheme.brick_red,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : _buildTimerRow(time),
+                            ),
+                            const SizedBox(width: 8),
+                            Material(
+                              color: MyTheme.accent_color.withValues(
+                                alpha: 0.10,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _openDeal(deal, time),
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 38,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        LangText(context).local.shop_more_ucf,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: MyTheme.accent_color,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        isRtl
+                                            ? Icons.chevron_left_rounded
+                                            : Icons.chevron_right_rounded,
+                                        size: 16,
+                                        color: MyTheme.accent_color,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (previewProducts.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 58,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              physics: const BouncingScrollPhysics(),
+                              itemCount: previewProducts.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (_, productIndex) {
+                                final item = previewProducts[productIndex];
+                                return _buildPreviewProductChip(item);
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget buildFlashDealsProductItem(
-    flashDealResponse,
-    flashDealIndex,
-    productIndex,
-  ) {
+  Widget _buildPreviewProductChip(Product item) {
     return Container(
-      margin: EdgeInsets.only(left: 10),
-      height: 50,
-      width: 136,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: Color(0xffF6F7F8),
-        borderRadius: BorderRadius.circular(6.0),
+        color: MyTheme.mainColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: MyTheme.light_grey),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: 2),
           ClipRRect(
-            borderRadius: BorderRadius.circular(
-              4,
-            ), // Rounding the image corners
+            borderRadius: BorderRadius.circular(8),
             child: SizedBox(
-              height: 46,
               width: 44,
-              child: FadeInImage(
-                placeholder: AssetImage("assets/placeholder.png"),
-                image: NetworkImage(
-                  flashDealResponse.flashDeals[flashDealIndex].products.products[productIndex].image,
-                ),
-                fit: BoxFit.cover, // Ensures the image fits within the rounded corners
-                imageErrorBuilder: (_, __, ___) => Image.asset(
-                  'assets/placeholder.png',
-                  fit: BoxFit.cover,
-                ),
-              ),
+              height: 44,
+              child: _hasValidUrl(item.image)
+                  ? FadeInImage.assetNetwork(
+                      placeholder: 'assets/placeholder.png',
+                      image: item.image!.trim(),
+                      fit: BoxFit.cover,
+                      imageErrorBuilder: (_, __, ___) => Image.asset(
+                        'assets/placeholder.png',
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : Image.asset(
+                      'assets/placeholder.png',
+                      fit: BoxFit.cover,
+                    ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 10.0),
+          const SizedBox(width: 8),
+          Directionality(
+            textDirection: TextDirection.ltr,
             child: Text(
-              convertPrice(
-                flashDealResponse.flashDeals[flashDealIndex].products.products[productIndex].price,
-              ),
-              style: TextStyle(
+              _formatPrice(item.price),
+              style: const TextStyle(
                 fontSize: 13,
                 color: MyTheme.accent_color,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -343,293 +669,94 @@ class _FlashDealListState extends State<FlashDealList> {
     );
   }
 
-  Widget buildFlashDealsProductItemShimmer() {
-    return Container(
-      margin: EdgeInsets.only(left: 10),
-      height: 50,
-      width: 136,
-      decoration: BoxDecoration(
-        color: Color(0xffF6F7F8),
-        borderRadius: BorderRadius.circular(6.0),
-      ),
+  Widget _buildTimerRow(CurrentRemainingTime time) {
+    final days = time.days ?? 0;
+    final hours = time.hours ?? 0;
+    final mins = time.min ?? 0;
+    final secs = time.sec ?? 0;
+
+    return Directionality(
+      textDirection: TextDirection.ltr,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(6),
-                bottomLeft: Radius.circular(6),
-              ),
-            ),
-            child: ShimmerHelper().buildBasicShimmerCustomRadius(
-              height: 46,
-              width: 44,
-              radius: BorderRadius.only(
-                topLeft: Radius.circular(6),
-                bottomLeft: Radius.circular(6),
-              ),
-            ),
+          _buildTimerUnit(
+            value: days,
+            max: 365,
+            label: _isArabic ? 'يوم' : 'Days',
+            padLength: days > 99 ? 3 : 2,
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 10.0),
-            child: ShimmerHelper().buildBasicShimmer(height: 15, width: 60),
+          const SizedBox(width: 6),
+          _buildTimerUnit(
+            value: hours,
+            max: 24,
+            label: _isArabic ? 'ساعة' : 'Hrs',
+          ),
+          const SizedBox(width: 6),
+          _buildTimerUnit(
+            value: mins,
+            max: 60,
+            label: _isArabic ? 'دقيقة' : 'Min',
+          ),
+          const SizedBox(width: 6),
+          _buildTimerUnit(
+            value: secs,
+            max: 60,
+            label: _isArabic ? 'ثانية' : 'Sec',
           ),
         ],
       ),
     );
   }
 
-  Container buildFlashDealBanner(flashDealResponse, index) {
-    return Container(
-      child: FadeInImage.assetNetwork(
-        placeholder: 'assets/placeholder_rectangle.png',
-        image: flashDealResponse.flashDeals[index].banner,
-        fit: BoxFit.cover,
-        width: DeviceInfo(context).width,
-        height: 180,
-        imageErrorBuilder: (_, __, ___) => Image.asset(
-          'assets/placeholder_rectangle.png',
-          fit: BoxFit.cover,
-          width: DeviceInfo(context).width,
-          height: 180,
-        ),
-      ),
-    );
-  }
+  Widget _buildTimerUnit({
+    required int value,
+    required int max,
+    required String label,
+    int padLength = 2,
+  }) {
+    final progress = max > 0 ? (value / max).clamp(0.0, 1.0) : 0.0;
+    final formatted = value.toString().padLeft(padLength, '0');
 
-  Widget buildFlashDealBannerShimmer() {
-    return ShimmerHelper().buildBasicShimmerCustomRadius(
-      width: DeviceInfo(context).width,
-      height: 180,
-      color: MyTheme.medium_grey_50,
-    );
-  }
-
-  Widget buildTimerRow(CurrentRemainingTime time) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          //  SizedBox(width: 10), // Circular timer for Days (handling null)
-          Column(
-            children: [
-              timerCircularContainer(
-                time.days ?? 0,
-                365,
-                timeText((time.days ?? 0).toString(), default_length: 3),
-              ),
-              SizedBox(height: 5),
-              Text('Days', style: TextStyle(color: Colors.grey, fontSize: 10)),
-            ],
-          ),
-          SizedBox(width: 12),
-
-          Column(
-            children: [
-              timerCircularContainer(
-                time.hours ?? 0,
-                24,
-                timeText((time.hours ?? 0).toString(), default_length: 2),
-              ),
-              SizedBox(height: 5),
-              Text('Hours', style: TextStyle(color: Colors.grey, fontSize: 10)),
-            ],
-          ),
-          SizedBox(width: 10),
-
-          Column(
-            children: [
-              timerCircularContainer(
-                time.min ?? 0,
-                60,
-                timeText((time.min ?? 0).toString(), default_length: 2),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Minutes',
-                style: TextStyle(color: Colors.grey, fontSize: 10),
-              ),
-            ],
-          ),
-          SizedBox(width: 5),
-
-          Column(
-            children: [
-              timerCircularContainer(
-                time.sec ?? 0,
-                60,
-                timeText((time.sec ?? 0).toString(), default_length: 2),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Seconds',
-                style: TextStyle(color: Colors.grey, fontSize: 10),
-              ),
-            ],
-          ),
-
-          SizedBox(width: 10),
-          Column(
-            children: [
-              Image.asset(
-                "assets/flash_deal.png",
-                height: 20,
-                color: MyTheme.golden,
-              ),
-              SizedBox(height: 12),
-            ],
-          ),
-          Spacer(),
-          InkWell(
-            onTap: () {},
-            child: Row(
-              children: [
-                Text(
-                  LangText(context).local.shop_more_ucf,
-                  style: TextStyle(fontSize: 10, color: Color(0xffA8AFB3)),
-                ),
-                SizedBox(width: 3),
-                Icon(
-                  Icons.arrow_forward_outlined,
-                  size: 10,
-                  color: MyTheme.grey_153,
-                ),
-                SizedBox(width: 10),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildTimerRowRowShimmer() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 20, 0, 20),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          // Icon(
-          //   Icons.watch_later_outlined,
-          //   color: MyTheme.grey_153,
-          // ),
-          SizedBox(width: 10),
-          // ShimmerHelper().buildBasicShimmerCustomRadius(
-          //     height: 30,
-          //     width: 30,
-          //     radius: BorderRadius.circular(6),
-          //     color: MyTheme.shimmer_base),
-          ShimmerHelper().buildCircleShimmer(height: 30, width: 30),
-          SizedBox(width: 12),
-          ShimmerHelper().buildCircleShimmer(height: 30, width: 30),
-          SizedBox(width: 10),
-          ShimmerHelper().buildCircleShimmer(height: 30, width: 30),
-          SizedBox(width: 10),
-          ShimmerHelper().buildCircleShimmer(height: 30, width: 30),
-          SizedBox(width: 10),
-          Image.asset(
-            "assets/flash_deal.png",
-            height: 20,
-            color: MyTheme.golden,
-          ),
-          Spacer(),
-          InkWell(
-            onTap: () {},
-            child: Row(
-              children: [
-                Text(
-                  LangText(context).local.shop_more_ucf,
-                  style: TextStyle(fontSize: 10, color: Color(0xffA8AFB3)),
-                ),
-                SizedBox(width: 3),
-                Icon(
-                  Icons.arrow_forward_outlined,
-                  size: 10,
-                  color: MyTheme.grey_153,
-                ),
-                SizedBox(width: 10),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget timerCircularContainer(
-    int currentValue,
-    int totalValue,
-    String timeText,
-  ) {
-    return Stack(
-      alignment: Alignment.center,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          width: 30,
-          height: 30,
-          child: CircularProgressIndicator(
-            value: currentValue / totalValue,
-            backgroundColor: const Color.fromARGB(255, 240, 220, 220),
-            valueColor: AlwaysStoppedAnimation<Color>(
-              const Color.fromARGB(255, 255, 80, 80),
-            ),
-            strokeWidth: 4.0,
-            strokeCap: StrokeCap.round,
+          width: 34,
+          height: 34,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              CircularProgressIndicator(
+                value: progress,
+                backgroundColor: MyTheme.brick_red.withValues(alpha: 0.14),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  MyTheme.brick_red,
+                ),
+                strokeWidth: 3.0,
+                strokeCap: StrokeCap.round,
+              ),
+              Text(
+                formatted,
+                style: const TextStyle(
+                  color: MyTheme.brick_red,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 3),
         Text(
-          timeText,
-          style: TextStyle(
-            color: const Color.fromARGB(228, 218, 29, 29),
-            fontSize: 10.0,
-            fontWeight: FontWeight.w600,
+          label,
+          style: const TextStyle(
+            color: MyTheme.grey_153,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ],
-    );
-  }
-
-  Widget timerContainer(Widget child) {
-    return Container(
-      constraints: BoxConstraints(minWidth: 30, minHeight: 24),
-      alignment: Alignment.center,
-      padding: EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        color: Color(0xffE62E04),
-      ),
-      child: child,
-    );
-  }
-
-  AppBar buildAppBar(BuildContext context) {
-    return AppBar(
-      backgroundColor: MyTheme.mainColor,
-      scrolledUnderElevation: 0.0,
-      centerTitle: false,
-      leading: IconButton(
-        padding: EdgeInsets.zero,
-        icon: Icon(
-          app_language_rtl.$! ? Icons.arrow_forward : Icons.arrow_back,
-          color: MyTheme.dark_font_grey,
-          size: 20,
-        ),
-        onPressed: () => UsefulElements.safePop(context),
-      ),
-      title: Text(
-        AppLocalizations.of(context).flash_deals_ucf,
-        style: TextStyle(
-          fontSize: 16,
-          color: MyTheme.dark_font_grey,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      elevation: 0.0,
-      titleSpacing: 0,
     );
   }
 }

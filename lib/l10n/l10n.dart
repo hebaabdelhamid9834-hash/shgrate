@@ -354,20 +354,20 @@ class AppLocalizations {
     );
   }
 
-  /// `Select a city`
+  /// `Select an area`
   String get select_a_city {
     return Intl.message(
-      'Select a city',
+      'Select an area',
       name: 'select_a_city',
       desc: '',
       args: [],
     );
   }
 
-  /// `Select a state`
+  /// `Select a governorate`
   String get select_a_state {
     return Intl.message(
-      'Select a state',
+      'Select a governorate',
       name: 'select_a_state',
       desc: '',
       args: [],
@@ -389,15 +389,15 @@ class AppLocalizations {
     return Intl.message('Address', name: 'address_ucf', desc: '', args: []);
   }
 
-  /// `City`
+  /// `Area`
   String get city_ucf {
-    return Intl.message('City', name: 'city_ucf', desc: '', args: []);
+    return Intl.message('Area', name: 'city_ucf', desc: '', args: []);
   }
 
-  /// `Enter City`
+  /// `Select Area`
   String get enter_city_ucf {
     return Intl.message(
-      'Enter City',
+      'Select Area',
       name: 'enter_city_ucf',
       desc: '',
       args: [],
@@ -439,15 +439,15 @@ class AppLocalizations {
     );
   }
 
-  /// `State`
+  /// `Governorate`
   String get state_ucf {
-    return Intl.message('State', name: 'state_ucf', desc: '', args: []);
+    return Intl.message('Governorate', name: 'state_ucf', desc: '', args: []);
   }
 
-  /// `Enter State`
+  /// `Select Governorate`
   String get enter_state_ucf {
     return Intl.message(
-      'Enter State',
+      'Select Governorate',
       name: 'enter_state_ucf',
       desc: '',
       args: [],
@@ -509,20 +509,20 @@ class AppLocalizations {
     );
   }
 
-  /// `No state available`
+  /// `No governorate available`
   String get no_state_available {
     return Intl.message(
-      'No state available',
+      'No governorate available',
       name: 'no_state_available',
       desc: '',
       args: [],
     );
   }
 
-  /// `No city available`
+  /// `No area available`
   String get no_city_available {
     return Intl.message(
-      'No city available',
+      'No area available',
       name: 'no_city_available',
       desc: '',
       args: [],
@@ -539,20 +539,20 @@ class AppLocalizations {
     );
   }
 
-  /// `Loading States ...`
+  /// `Loading Governorates ...`
   String get loading_states_ucf {
     return Intl.message(
-      'Loading States ...',
+      'Loading Governorates ...',
       name: 'loading_states_ucf',
       desc: '',
       args: [],
     );
   }
 
-  /// `Loading Cities ...`
+  /// `Loading Areas ...`
   String get loading_cities_ucf {
     return Intl.message(
-      'Loading Cities ...',
+      'Loading Areas ...',
       name: 'loading_cities_ucf',
       desc: '',
       args: [],
@@ -569,10 +569,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Select a state first`
+  /// `Select a governorate first`
   String get select_a_state_first {
     return Intl.message(
-      'Select a state first',
+      'Select a governorate first',
       name: 'select_a_state_first',
       desc: '',
       args: [],
@@ -5969,20 +5969,20 @@ class AppLocalizations {
     );
   }
 
-  /// `State Name  Required`
+  /// `Governorate Required`
   String get state_required {
     return Intl.message(
-      'State Name  Required',
+      'Governorate Required',
       name: 'state_required',
       desc: '',
       args: [],
     );
   }
 
-  /// `City Name  Required`
+  /// `Area Required`
   String get city_required {
     return Intl.message(
-      'City Name  Required',
+      'Area Required',
       name: 'city_required',
       desc: '',
       args: [],

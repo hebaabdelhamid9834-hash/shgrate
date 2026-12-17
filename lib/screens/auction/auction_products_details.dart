@@ -36,9 +36,9 @@ import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/auction_products_repository.dart';
 
 class AuctionProductsDetails extends StatefulWidget {
-  String slug;
+  final String slug;
 
-  AuctionProductsDetails({super.key, required this.slug});
+  const AuctionProductsDetails({super.key, required this.slug});
 
   @override
   _AuctionProductsDetailsState createState() => _AuctionProductsDetailsState();
@@ -64,7 +64,6 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
 
   double _scrollPosition = 0.0;
 
-  Animation? _colorTween;
   late AnimationController _ColorAnimationController;
 
   final CarouselSliderController _carouselController = CarouselSliderController();
@@ -73,12 +72,8 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
   //init values
   final _formKey = GlobalKey<FormState>();
 
-  var _productDetailsFetched = false;
   dynamic _auctionproductDetails;
   final _productImageList = [];
-  final _selectedChoices = [];
-  final _variant = "";
-  final int _quantity = 1;
 
   double opacity = 0;
 
@@ -88,11 +83,6 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
       vsync: this,
       duration: Duration(seconds: 0),
     );
-
-    _colorTween = ColorTween(
-      begin: Colors.transparent,
-      end: Colors.white,
-    ).animate(_ColorAnimationController);
 
     _mainScrollController.addListener(() {
       if (!mounted || !_mainScrollController.hasClients) return;
@@ -113,7 +103,6 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
           }
         }
       }
-      print("opachity{} $_scrollPosition");
 
       setState(() {});
     });
@@ -124,6 +113,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
   @override
   void dispose() {
     _copyTimer?.cancel();
+    countDownTimercontroller?.dispose();
     _mainScrollController.dispose();
     _variantScrollController.dispose();
     _imageScrollController.dispose();
@@ -135,58 +125,69 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
     super.dispose();
   }
 
-  onPressBidPlace() async {
-    var bidPlacedResponse = await AuctionProductsRepository().placeBidResponse(
-      _auctionproductDetails.id.toString(),
-      _bidPriceController.text,
-    );
+  Future<void> onPressBidPlace(String bidAmount) async {
+    if (_auctionproductDetails == null) return;
+    try {
+      var bidPlacedResponse = await AuctionProductsRepository().placeBidResponse(
+        _auctionproductDetails.id.toString(),
+        bidAmount,
+      );
+      if (!mounted) return;
 
-    if (bidPlacedResponse.result == true) {
-      ToastComponent.showDialog(bidPlacedResponse.message!);
-
-      fetchAll();
+      ToastComponent.showDialog(bidPlacedResponse.message ?? '');
+      if (bidPlacedResponse.result == true) {
+        await fetchAll();
+      }
+    } catch (e) {
+      debugPrint('Failed to place bid: $e');
+      if (mounted) {
+        ToastComponent.showDialog(AppLocalizations.of(context).network_error);
+      }
     }
   }
 
-  fetchAll() {
-    fetchAuctionProductDetails();
+  Future<void> fetchAll() async {
+    await fetchAuctionProductDetails();
   }
 
-  fetchAuctionProductDetails() async {
-    var auctionproductDetailsResponse = await AuctionProductsRepository().getAuctionProductsDetails(widget.slug);
-    if (!mounted) return;
+  Future<void> fetchAuctionProductDetails() async {
+    try {
+      var auctionproductDetailsResponse = await AuctionProductsRepository().getAuctionProductsDetails(widget.slug);
+      if (!mounted) return;
 
-    if (auctionproductDetailsResponse.auctionProduct!.isNotEmpty) {
-      _auctionproductDetails = auctionproductDetailsResponse.auctionProduct![0];
-      sellerChatTitleController.text = auctionproductDetailsResponse.auctionProduct![0].name!;
+      final list = auctionproductDetailsResponse.auctionProduct ?? [];
+      if (list.isNotEmpty) {
+        _auctionproductDetails = list[0];
+        sellerChatTitleController.text = list[0].name ?? '';
+      }
+
+      setProductDetailValues();
+      setState(() {});
+    } catch (e) {
+      debugPrint('Failed to load auction product details: $e');
     }
-
-    setProductDetailValues();
-
-    setState(() {});
   }
 
-  setProductDetailValues() {
+  void setProductDetailValues() {
     if (_auctionproductDetails != null) {
-      _auctionproductDetails.photos.forEach((photo) {
+      _productImageList.clear();
+      for (var photo in (_auctionproductDetails.photos ?? [])) {
         _productImageList.add(photo.path);
-      });
-      _productDetailsFetched = true;
+      }
 
       setState(() {});
     }
   }
 
-  reset() {
+  void reset() {
     restProductDetailValues();
     _currentImage = 0;
     _productImageList.clear();
-    _productDetailsFetched = false;
     sellerChatTitleController.clear();
     setState(() {});
   }
 
-  restProductDetailValues() {
+  void restProductDetailValues() {
     _appbarPriceString = " . . .";
     _auctionproductDetails = null;
     _productImageList.clear();
@@ -196,7 +197,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
 
   Future<void> _onPageRefresh() async {
     reset();
-    fetchAll();
+    await fetchAll();
   }
 
   onPopped(value) async {
@@ -434,8 +435,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                         decoration: InputDecoration(
                           hintText: AppLocalizations.of(
                             context,
-                          )!
-                              .enter_message_ucf,
+                          ).enter_message_ucf,
                           hintStyle: TextStyle(
                             fontSize: 12.0,
                             color: MyTheme.textfield_grey,
@@ -558,117 +558,133 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
     );
   }
 
-  onPressSendMessage() async {
+  Future<void> onPressSendMessage() async {
     if (!is_logged_in.$) {
       showLoginWarning();
       return;
     }
-    loading();
-    var title = sellerChatTitleController.text.toString();
-    var message = sellerChatMessageController.text.toString();
 
-    if (title == "" || message == "") {
+    final title = sellerChatTitleController.text.trim();
+    final message = sellerChatMessageController.text.trim();
+
+    if (title.isEmpty || message.isEmpty) {
       ToastComponent.showDialog(
         AppLocalizations.of(context).title_or_message_empty_warning,
       );
       return;
     }
 
-    var conversationCreateResponse = await ChatRepository().getCreateConversationResponse(
-      product_id: _auctionproductDetails.id,
-      title: title,
-      message: message,
-    );
+    if (_auctionproductDetails?.id == null) return;
 
-    Navigator.of(loadingcontext).pop();
-
-    if (conversationCreateResponse.result == false) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).could_not_create_conversation,
+    loading();
+    try {
+      var conversationCreateResponse = await ChatRepository().getCreateConversationResponse(
+        product_id: _auctionproductDetails.id,
+        title: title,
+        message: message,
       );
-      return;
+
+      if (loadingcontext.mounted) {
+        Navigator.of(loadingcontext).pop();
+      }
+      if (!mounted) return;
+
+      if (conversationCreateResponse.result == false) {
+        ToastComponent.showDialog(
+          AppLocalizations.of(context).could_not_create_conversation,
+        );
+        return;
+      }
+
+      sellerChatTitleController.clear();
+      sellerChatMessageController.clear();
+      setState(() {});
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) {
+            return Chat(
+              conversation_id: conversationCreateResponse.conversation_id,
+              messenger_name: conversationCreateResponse.shop_name,
+              messenger_title: conversationCreateResponse.title,
+              messenger_image: conversationCreateResponse.shop_logo,
+            );
+          },
+        ),
+      ).then((value) {
+        onPopped(value);
+      });
+    } catch (e) {
+      debugPrint('Failed to send auction seller message: $e');
+      if (loadingcontext.mounted) {
+        Navigator.of(loadingcontext).pop();
+      }
+      if (mounted) {
+        ToastComponent.showDialog(AppLocalizations.of(context).network_error);
+      }
     }
-
-    sellerChatTitleController.clear();
-    sellerChatMessageController.clear();
-    setState(() {});
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) {
-          return Chat(
-            conversation_id: conversationCreateResponse.conversation_id,
-            messenger_name: conversationCreateResponse.shop_name,
-            messenger_title: conversationCreateResponse.title,
-            messenger_image: conversationCreateResponse.shop_logo,
-          );
-        },
-      ),
-    ).then((value) {
-      onPopped(value);
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final double statusBarHeight = MediaQuery.of(context).padding.top;
-
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         extendBody: true,
-        // bottomNavigationBar: buildBottomAppBar(context, _addedToCartSnackbar),
+        backgroundColor: MyTheme.mainColor,
         bottomNavigationBar: _auctionproductDetails != null
             ? Container(
-                padding: EdgeInsets.only(
-                  left: 18,
-                  right: 18,
-                  bottom: 10,
-                  top: 10,
-                ),
-                color: MyTheme.white.withOpacity(0.9),
-                child: InkWell(
-                  onTap: () {
-                    is_logged_in.$
-                        ? showAlertDialog(context)
-                        : Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (context) => Login()),
-                          );
-                  },
-                  child: Container(
-                    margin: EdgeInsets.only(left: 0),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6.0),
-                      color: MyTheme.accent_color,
-                      boxShadow: [
-                        BoxShadow(
-                          color: MyTheme.accent_color_shadow,
-                          blurRadius: 20,
-                          spreadRadius: 0.0,
-                          offset: Offset(
-                            0.0,
-                            10.0,
-                          ), // shadow direction: bottom right
-                        ),
-                      ],
+                decoration: BoxDecoration(
+                  color: MyTheme.white,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 14,
+                      offset: const Offset(0, -4),
                     ),
-                    height: 50,
-                    child: Center(
-                      child: Text(
-                        (_auctionproductDetails.highestBid == '' || _auctionproductDetails.highestBid == null) ? AppLocalizations.of(context).place_bid_ucf : AppLocalizations.of(context).change_bid_ucf,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                  ],
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                    child: SizedBox(
+                      height: 48,
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: MyTheme.accent_color,
+                          foregroundColor: MyTheme.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          is_logged_in.$
+                              ? showAlertDialog(context)
+                              : Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (context) => Login()),
+                                );
+                        },
+                        child: Text(
+                          (_auctionproductDetails.highestBid == '' || _auctionproductDetails.highestBid == null)
+                              ? AppLocalizations.of(context).place_bid_ucf
+                              : AppLocalizations.of(context).change_bid_ucf,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               )
-            : ShimmerHelper().buildBasicShimmer(height: 30.0, width: 60),
+            : null,
         body: RefreshIndicator(
           color: MyTheme.accent_color,
           backgroundColor: Colors.white,
@@ -725,6 +741,22 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                       ),
                     ),
                     Spacer(),
+                    if (_auctionproductDetails != null)
+                      InkWell(
+                        onTap: () => onPressShare(context),
+                        child: Container(
+                          decoration: BoxDecorations.buildCircularButtonDecoration_1(),
+                          width: 36,
+                          height: 36,
+                          child: Center(
+                            child: Icon(
+                              Icons.share_outlined,
+                              color: MyTheme.dark_font_grey,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 expandedHeight: 375.0,
@@ -922,8 +954,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                                 url: "${AppConfig.RAW_BASE_URL}/mobile-page/seller-policy",
                                 page_name: AppLocalizations.of(
                                   context,
-                                )!
-                                    .seller_policy_ucf,
+                                ).seller_policy_ucf,
                               );
                             },
                           ),
@@ -971,8 +1002,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                                 url: "${AppConfig.RAW_BASE_URL}/mobile-page/return-policy",
                                 page_name: AppLocalizations.of(
                                   context,
-                                )!
-                                    .return_policy_ucf,
+                                ).return_policy_ucf,
                               );
                             },
                           ),
@@ -1020,8 +1050,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                                 url: "${AppConfig.RAW_BASE_URL}/mobile-page/support-policy",
                                 page_name: AppLocalizations.of(
                                   context,
-                                )!
-                                    .support_policy_ucf,
+                                ).support_policy_ucf,
                               );
                             },
                           ),
@@ -1042,8 +1071,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                               Text(
                                 AppLocalizations.of(
                                   context,
-                                )!
-                                    .support_policy_ucf,
+                                ).support_policy_ucf,
                                 style: TextStyle(
                                   color: MyTheme.dark_font_grey,
                                   fontSize: 13,
@@ -1158,7 +1186,7 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
                 children: [
                   InkWell(
                     onTap: () {
-                      if (is_logged_in == false) {
+                      if (is_logged_in.$ == false) {
                         ToastComponent.showDialog("لازم تسجّل دخولك أول");
                         return;
                       }
@@ -1181,147 +1209,157 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
     );
   }
 
-  showAlertDialog(BuildContext context) {
-    // set up the buttons
-    Widget submitBtn = TextButton(
-      style: TextButton.styleFrom(backgroundColor: MyTheme.accent_color),
-      child: Text(
-        AppLocalizations.of(context).submit_ucf,
-        style: TextStyle(color: MyTheme.white),
-      ),
-      onPressed: () {
-        _bidPriceController.clear();
-      },
-    );
-
-    // set up the AlertDialog
-    // show the dialog
-    showDialog(
+  void showAlertDialog(BuildContext context) {
+    final isRtl = app_language_rtl.$ ?? false;
+    showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppLocalizations.of(context).bid_for_product_ucf,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: MyTheme.dark_font_grey,
-                        ),
-                      ),
-                      Text(
-                        "(${AppLocalizations.of(context).min_bid_amount_ucf}: ${_auctionproductDetails.minBidPrice})",
-                        style: TextStyle(fontSize: 10),
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(),
-                    onPressed: () {
-                      // todo:: navigator does not pop
-                      Navigator.pop(context);
-                    },
-                    icon: Icon(Icons.close, color: Colors.grey),
-                  ),
-                ],
-              ),
-              Divider(thickness: 1),
-            ],
-          ),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    AppLocalizations.of(context).place_bid_price_ucf,
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  Text("*", style: TextStyle(color: Colors.red)),
-                ],
-              ),
-              Form(
-                key: _formKey,
-                child: Column(
+      builder: (BuildContext dialogContext) {
+        return Directionality(
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+          child: AlertDialog(
+            backgroundColor: MyTheme.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    TextFormField(
-                      keyboardType: TextInputType.number,
-                      controller: _bidPriceController,
-                      decoration: InputDecoration(
-                        hintText: AppLocalizations.of(context).enter_amount_ucf,
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.grey),
-                        ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppLocalizations.of(context).bid_for_product_ucf,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: MyTheme.dark_font_grey,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            "(${AppLocalizations.of(context).min_bid_amount_ucf}: ${_auctionproductDetails.minBidPrice})",
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: MyTheme.font_grey,
+                            ),
+                          ),
+                        ],
                       ),
-                      validator: (value) {
-                        if (value!.isEmpty) {
-                          return AppLocalizations.of(
-                            context,
-                          )!
-                              .please_fill_out_this_form;
-                        }
-
-                        if (_auctionproductDetails.highestBid != '') {
-                          if (double.parse(value) < _auctionproductDetails.minBidPrice.toDouble()) {
-                            return AppLocalizations.of(
-                              context,
-                            )!
-                                .value_must_be_greater;
-                          }
-                        }
-                        if (_auctionproductDetails.highestBid == '') {
-                          if (double.parse(value) < _auctionproductDetails.minBidPrice.toDouble()) {
-                            return AppLocalizations.of(
-                              context,
-                            )!
-                                .value_must_be_greater_or_equal;
-                          }
-                        }
-
-                        return null;
-                      },
                     ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            backgroundColor: MyTheme.accent_color,
-                          ),
-                          child: Text(
-                            AppLocalizations.of(context).submit_ucf,
-                            style: TextStyle(color: MyTheme.white),
-                          ),
-                          onPressed: () {
-                            if (!_formKey.currentState!.validate()) {
-                            } else {
-                              onPressBidPlace();
-                              Navigator.pop(context);
-
-                              _bidPriceController.clear();
-                            }
-                          },
-                        ),
-                      ],
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close_rounded, color: MyTheme.font_grey),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const Divider(thickness: 1),
+              ],
+            ),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      AppLocalizations.of(context).place_bid_price_ucf,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: MyTheme.dark_font_grey,
+                      ),
+                    ),
+                    const Text(" *", style: TextStyle(color: MyTheme.brick_red)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    children: [
+                      TextFormField(
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        controller: _bidPriceController,
+                        decoration: InputDecoration(
+                          hintText: AppLocalizations.of(context).enter_amount_ucf,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(color: MyTheme.light_grey),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: MyTheme.accent_color),
+                          ),
+                        ),
+                        validator: (value) {
+                          final trimmed = (value ?? '').trim();
+                          if (trimmed.isEmpty) {
+                            return AppLocalizations.of(context).please_fill_out_this_form;
+                          }
+                          final parsed = double.tryParse(trimmed);
+                          if (parsed == null) {
+                            return isRtl ? 'الرجاء إدخال رقم صحيح' : 'Please enter a valid number';
+                          }
+                          final minBid = double.tryParse(
+                                (_auctionproductDetails.minBidPrice ?? 0).toString(),
+                              ) ??
+                              0.0;
+                          if (_auctionproductDetails.highestBid != '' &&
+                              _auctionproductDetails.highestBid != null) {
+                            if (parsed < minBid) {
+                              return AppLocalizations.of(context).value_must_be_greater;
+                            }
+                          } else {
+                            if (parsed < minBid) {
+                              return AppLocalizations.of(context).value_must_be_greater_or_equal;
+                            }
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: MyTheme.accent_color,
+                            foregroundColor: MyTheme.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            AppLocalizations.of(context).submit_ucf,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: MyTheme.white,
+                            ),
+                          ),
+                          onPressed: () {
+                            if (_formKey.currentState?.validate() ?? false) {
+                              final bidAmount = _bidPriceController.text.trim();
+                              Navigator.of(dialogContext).pop();
+                              _bidPriceController.clear();
+                              onPressBidPlace(bidAmount);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          actions: [
-            // cancelButton,
-            // submitBtn,
-          ],
         );
       },
     );
@@ -1428,37 +1466,40 @@ class _AuctionProductsDetailsState extends State<AuctionProductsDetails>
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8.0),
           child: SizedBox(
-            height: 25,
+            height: 28,
             width: 200,
             child: CountdownTimer(
               controller: countDownTimercontroller,
-              endTime: DateTime.now().day + (1000 * _auctionproductDetails.auctionEndDate as int),
+              endTime: 1000 * ((_auctionproductDetails.auctionEndDate ?? 0) as int),
               widgetBuilder: (_, CurrentRemainingTime? time) {
-                List auctionEndTimeList = [];
-                auctionEndTimeList.addAll([
-                  time!.days,
-                  time.hours,
-                  time.min,
-                  time.sec,
-                ]);
+                final auctionEndTimeList = [
+                  time?.days ?? 0,
+                  time?.hours ?? 0,
+                  time?.min ?? 0,
+                  time?.sec ?? 0,
+                ];
 
                 return ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: auctionEndTimeList.length,
                   separatorBuilder: (BuildContext context, int index) => const Padding(
-                    padding: EdgeInsets.all(6.0),
+                    padding: EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
                     child: Text(":"),
                   ),
                   itemBuilder: (BuildContext context, int index) {
                     return Container(
-                      padding: EdgeInsets.all(6),
-                      child: Text(
-                        '${auctionEndTimeList[index] ?? 00}',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.circular(3.0),
+                        color: MyTheme.brick_red,
+                        borderRadius: BorderRadius.circular(6.0),
+                      ),
+                      child: Text(
+                        auctionEndTimeList[index].toString().padLeft(2, '0'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     );
                   },

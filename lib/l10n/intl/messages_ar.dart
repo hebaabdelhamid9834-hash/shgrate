@@ -266,8 +266,8 @@ class MessageLookup extends MessageLookupByLibrary {
       "اختر طريقة التوصيل",
     ),
     "choose_file": MessageLookupByLibrary.simpleMessage("اختيار ملف"),
-    "city_required": MessageLookupByLibrary.simpleMessage("المدينة مطلوبة"),
-    "city_ucf": MessageLookupByLibrary.simpleMessage("المدينة"),
+    "city_required": MessageLookupByLibrary.simpleMessage("المنطقة مطلوبة"),
+    "city_ucf": MessageLookupByLibrary.simpleMessage("المنطقة"),
     "classified_ads_ucf": MessageLookupByLibrary.simpleMessage(
       "الإعلانات المبوبة",
     ),
@@ -428,7 +428,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ended_ucf": MessageLookupByLibrary.simpleMessage("انتهى"),
     "enter_address_ucf": MessageLookupByLibrary.simpleMessage("أدخل العنوان"),
     "enter_amount_ucf": MessageLookupByLibrary.simpleMessage("أدخل المبلغ"),
-    "enter_city_ucf": MessageLookupByLibrary.simpleMessage("أدخل المدينة"),
+    "enter_city_ucf": MessageLookupByLibrary.simpleMessage("اختر المنطقة"),
     "enter_correct_email": MessageLookupByLibrary.simpleMessage(
       "أدخل بريدًا إلكترونيًا صحيحًا",
     ),
@@ -452,7 +452,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "أدخل الرمز البريدي",
     ),
     "enter_reason_ucf": MessageLookupByLibrary.simpleMessage("أدخل السبب"),
-    "enter_state_ucf": MessageLookupByLibrary.simpleMessage("أدخل المنطقة"),
+    "enter_state_ucf": MessageLookupByLibrary.simpleMessage("اختر المحافظة"),
     "enter_the_code": MessageLookupByLibrary.simpleMessage("أدخل الرمز"),
     "enter_the_code_sent": MessageLookupByLibrary.simpleMessage(
       "أدخل الرمز المرسل",
@@ -598,7 +598,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "less": MessageLookupByLibrary.simpleMessage("أقل"),
     "load_more_ucf": MessageLookupByLibrary.simpleMessage("تحميل المزيد"),
     "loading_cities_ucf": MessageLookupByLibrary.simpleMessage(
-      "جاري تحميل المدن...",
+      "جاري تحميل المناطق...",
     ),
     "loading_countries_ucf": MessageLookupByLibrary.simpleMessage(
       "جاري تحميل الدول...",
@@ -631,7 +631,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "جاري تحميل المزيد من المتاجر...",
     ),
     "loading_states_ucf": MessageLookupByLibrary.simpleMessage(
-      "جاري تحميل المناطق...",
+      "جاري تحميل المحافظات...",
     ),
     "loading_suggestions": MessageLookupByLibrary.simpleMessage(
       "جاري تحميل الاقتراحات...",
@@ -750,7 +750,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "ما فيه تصنيفات متاحة",
     ),
     "no_city_available": MessageLookupByLibrary.simpleMessage(
-      "لا توجد مدينة متاحة",
+      "لا توجد مناطق متاحة",
     ),
     "no_country_available": MessageLookupByLibrary.simpleMessage(
       "لا يوجد بلد متاح",
@@ -838,7 +838,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "ما فيه متاجر متاحة",
     ),
     "no_state_available": MessageLookupByLibrary.simpleMessage(
-      "ما فيه مناطق متاحة",
+      "لا توجد محافظات متاحة",
     ),
     "no_subcategories_available": MessageLookupByLibrary.simpleMessage(
       "ما فيه تصنيفات فرعية متاحة",
@@ -1200,14 +1200,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "see_details_all_lower": MessageLookupByLibrary.simpleMessage(
       "عرض التفاصيل",
     ),
-    "select_a_city": MessageLookupByLibrary.simpleMessage("اختر مدينة"),
+    "select_a_city": MessageLookupByLibrary.simpleMessage("اختر المنطقة"),
     "select_a_country": MessageLookupByLibrary.simpleMessage("اختر دولة"),
     "select_a_country_first": MessageLookupByLibrary.simpleMessage(
       "اختر الدولة أولًا",
     ),
-    "select_a_state": MessageLookupByLibrary.simpleMessage("اختر المنطقة"),
+    "select_a_state": MessageLookupByLibrary.simpleMessage("اختر المحافظة"),
     "select_a_state_first": MessageLookupByLibrary.simpleMessage(
-      "اختر المنطقة أولًا",
+      "اختر المحافظة أولًا",
     ),
     "select_all": MessageLookupByLibrary.simpleMessage("تحديد الكل"),
     "select_payment_option_ucf": MessageLookupByLibrary.simpleMessage(
@@ -1314,8 +1314,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "starting_bid_ucf": MessageLookupByLibrary.simpleMessage(
       "المزايدة الابتدائية",
     ),
-    "state_required": MessageLookupByLibrary.simpleMessage("المنطقة مطلوبة"),
-    "state_ucf": MessageLookupByLibrary.simpleMessage("المنطقة"),
+    "state_required": MessageLookupByLibrary.simpleMessage("المحافظة مطلوبة"),
+    "state_ucf": MessageLookupByLibrary.simpleMessage("المحافظة"),
     "status_ucf": MessageLookupByLibrary.simpleMessage("الحالة"),
     "stock_visibility_state_ucf": MessageLookupByLibrary.simpleMessage(
       "حالة ظهور المخزون",

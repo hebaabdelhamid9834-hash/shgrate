@@ -29,6 +29,8 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
   final ScrollController _mainScrollController = ScrollController();
 
   int? _defaultShippingAddress = 0;
+  Country? _defaultCountry;
+  Future<Country?>? _defaultCountryFuture;
   City? _selectedCity;
   Country? _selectedCountry;
   MyState? _selectedState;
@@ -66,9 +68,31 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     super.initState();
     if (is_logged_in.$ == true) {
       fetchShippingAddressList();
+      _ensureDefaultCountry();
     } else {
       _isInitial = false;
     }
+  }
+
+  Future<Country?> _ensureDefaultCountry() async {
+    if (_defaultCountry != null) return _defaultCountry;
+    _defaultCountryFuture ??= () async {
+      try {
+        final res = await AddressRepository().getCountryList();
+        final countries = res.countries ?? <Country>[];
+        if (countries.isEmpty) return null;
+        final kuwait = countries.where(
+          (c) => (c.code ?? '').toUpperCase() == 'KW',
+        );
+        _defaultCountry = kuwait.isNotEmpty ? kuwait.first : countries.first;
+        return _defaultCountry;
+      } catch (_) {
+        return null;
+      } finally {
+        _defaultCountryFuture = null;
+      }
+    }();
+    return _defaultCountryFuture!;
   }
 
   void _disposeUpdateControllers() {
@@ -152,13 +176,27 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
         _cityControllerListForUpdate.add(
             TextEditingController(text: (address.city_name ?? '').toString()));
         _selectedCountryListForUpdate.add(
-          Country(id: address.country_id, name: address.country_name),
+          address.country_id != null
+              ? Country(id: address.country_id, name: address.country_name)
+              : _defaultCountry,
         );
         _selectedStateListForUpdate.add(
-          MyState(id: address.state_id, name: address.state_name),
+          address.state_id != null
+              ? MyState(
+                  id: address.state_id,
+                  country_id: address.country_id,
+                  name: address.state_name,
+                )
+              : null,
         );
         _selectedCityListForUpdate.add(
-          City(id: address.city_id, name: address.city_name),
+          address.city_id != null
+              ? City(
+                  id: address.city_id,
+                  state_id: address.state_id,
+                  name: address.city_name,
+                )
+              : null,
         );
       }
 
@@ -180,10 +218,10 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     _addressController.clear();
     _postalCodeController.clear();
     _phoneController.clear();
-    _countryController.clear();
+    _countryController.text = _defaultCountry?.name ?? '';
     _stateController.clear();
     _cityController.clear();
-    _selectedCountry = null;
+    _selectedCountry = _defaultCountry;
     _selectedState = null;
     _selectedCity = null;
   }
@@ -345,14 +383,6 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     final String postalCode = _postalCodeController.text.trim();
     final String phone = _phoneController.text.trim();
 
-    if (address.isEmpty) {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_address_ucf);
-      return;
-    }
-    if (_selectedCountry == null) {
-      ToastComponent.showDialog(AppLocalizations.of(context).select_a_country);
-      return;
-    }
     if (_selectedState == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_state);
       return;
@@ -361,13 +391,37 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_city);
       return;
     }
+    if (address.isEmpty) {
+      ToastComponent.showDialog(AppLocalizations.of(context).enter_address_ucf);
+      return;
+    }
+    if (phone.isEmpty) {
+      ToastComponent.showDialog(
+        AppLocalizations.of(context).phone_number_required,
+      );
+      return;
+    }
 
     setModalState(() => _isSubmitting = true);
 
     try {
+      final Country? country = _selectedCountry ??
+          (_selectedState?.country_id != null
+              ? Country(
+                  id: _selectedState!.country_id,
+                  name: _defaultCountry?.name,
+                )
+              : await _ensureDefaultCountry());
+      if (country == null || country.id == null) {
+        if (!mounted) return;
+        ToastComponent.showDialog(AppLocalizations.of(context).select_a_country);
+        return;
+      }
+      _selectedCountry = country;
+
       final addressAddResponse = await AddressRepository().getAddressAddResponse(
         address: address,
-        country_id: _selectedCountry!.id,
+        country_id: country.id,
         state_id: _selectedState!.id,
         city_id: _selectedCity!.id,
         postal_code: postalCode,
@@ -415,14 +469,6 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
         _postalCodeControllerListForUpdate[index].text.trim();
     final String phone = _phoneControllerListForUpdate[index].text.trim();
 
-    if (address.isEmpty) {
-      ToastComponent.showDialog(AppLocalizations.of(context).enter_address_ucf);
-      return;
-    }
-    if (_selectedCountryListForUpdate[index] == null) {
-      ToastComponent.showDialog(AppLocalizations.of(context).select_a_country);
-      return;
-    }
     if (_selectedStateListForUpdate[index] == null) {
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_state);
       return;
@@ -431,16 +477,43 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       ToastComponent.showDialog(AppLocalizations.of(context).select_a_city);
       return;
     }
+    if (address.isEmpty) {
+      ToastComponent.showDialog(AppLocalizations.of(context).enter_address_ucf);
+      return;
+    }
+    if (phone.isEmpty) {
+      ToastComponent.showDialog(
+        AppLocalizations.of(context).phone_number_required,
+      );
+      return;
+    }
 
     setModalState(() => _isSubmitting = true);
 
     try {
+      final MyState selectedState = _selectedStateListForUpdate[index]!;
+      final Country? existingCountry = _selectedCountryListForUpdate[index];
+      final Country? country =
+          (existingCountry?.id != null ? existingCountry : null) ??
+              (selectedState.country_id != null
+                  ? Country(
+                      id: selectedState.country_id,
+                      name: _defaultCountry?.name,
+                    )
+                  : await _ensureDefaultCountry());
+      if (country == null || country.id == null) {
+        if (!mounted) return;
+        ToastComponent.showDialog(AppLocalizations.of(context).select_a_country);
+        return;
+      }
+      _selectedCountryListForUpdate[index] = country;
+
       final addressUpdateResponse =
           await AddressRepository().getAddressUpdateResponse(
         id: id,
         address: address,
-        country_id: _selectedCountryListForUpdate[index]!.id,
-        state_id: _selectedStateListForUpdate[index]!.id,
+        country_id: country.id,
+        state_id: selectedState.id,
         city_id: _selectedCityListForUpdate[index]!.id,
         postal_code: postalCode,
         phone: phone,
@@ -489,6 +562,12 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
   }
 
   void onSelectStateDuringAdd(MyState state, StateSetter setModalState) {
+    if (_selectedCountry == null && state.country_id != null) {
+      _selectedCountry = Country(
+        id: state.country_id,
+        name: _defaultCountry?.name,
+      );
+    }
     if (_selectedState != null && state.id == _selectedState!.id) {
       setModalState(() {
         _stateController.text = state.name ?? '';
@@ -503,11 +582,26 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     });
   }
 
+  void onClearStateDuringAdd(StateSetter setModalState) {
+    if (_selectedState == null && _selectedCity == null) return;
+    _selectedState = null;
+    _selectedCity = null;
+    setModalState(() {
+      _cityController.text = '';
+    });
+  }
+
   void onSelectCityDuringAdd(City city, StateSetter setModalState) {
     _selectedCity = city;
     setModalState(() {
       _cityController.text = city.name ?? '';
     });
+  }
+
+  void onClearCityDuringAdd(StateSetter setModalState) {
+    if (_selectedCity == null) return;
+    _selectedCity = null;
+    setModalState(() {});
   }
 
   void onSelectCountryDuringUpdate(
@@ -536,6 +630,13 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     MyState state,
     StateSetter setModalState,
   ) {
+    if (_selectedCountryListForUpdate[index]?.id == null &&
+        state.country_id != null) {
+      _selectedCountryListForUpdate[index] = Country(
+        id: state.country_id,
+        name: _defaultCountry?.name,
+      );
+    }
     if (_selectedStateListForUpdate[index]?.id == state.id) {
       setModalState(() {
         _stateControllerListForUpdate[index].text = state.name ?? '';
@@ -550,6 +651,18 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     });
   }
 
+  void onClearStateDuringUpdate(int index, StateSetter setModalState) {
+    if (_selectedStateListForUpdate[index] == null &&
+        _selectedCityListForUpdate[index] == null) {
+      return;
+    }
+    _selectedStateListForUpdate[index] = null;
+    _selectedCityListForUpdate[index] = null;
+    setModalState(() {
+      _cityControllerListForUpdate[index].text = '';
+    });
+  }
+
   void onSelectCityDuringUpdate(
     int index,
     City city,
@@ -559,6 +672,12 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     setModalState(() {
       _cityControllerListForUpdate[index].text = city.name ?? '';
     });
+  }
+
+  void onClearCityDuringUpdate(int index, StateSetter setModalState) {
+    if (_selectedCityListForUpdate[index] == null) return;
+    _selectedCityListForUpdate[index] = null;
+    setModalState(() {});
   }
 
   @override
@@ -1165,6 +1284,7 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
   }
 
   Future<void> buildShowAddFormDialog(BuildContext context) {
+    _ensureDefaultCountry();
     return _showAddressFormSheet(
       context: context,
       title: AppLocalizations.of(context).add_new_address,
@@ -1175,6 +1295,8 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       cityController: _cityController,
       postalCodeController: _postalCodeController,
       phoneController: _phoneController,
+      getSelectedState: () => _selectedState,
+      getSelectedCity: () => _selectedCity,
       countrySuggestions: (name) async {
         try {
           final res = await AddressRepository().getCountryList(name: name);
@@ -1184,11 +1306,15 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
         }
       },
       stateSuggestions: (name) async {
-        if (_selectedCountry == null) return [];
+        final country = _selectedCountry ?? await _ensureDefaultCountry();
+        if (country == null || country.id == null) return [];
+        _selectedCountry = country;
+        final String query =
+            name.trim() == (_selectedState?.name ?? '').trim() ? '' : name;
         try {
           final res = await AddressRepository().getStateListByCountry(
-            country_id: _selectedCountry!.id,
-            name: name,
+            country_id: country.id,
+            name: query,
           );
           return res.states ?? [];
         } catch (_) {
@@ -1196,11 +1322,13 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
         }
       },
       citySuggestions: (name) async {
-        if (_selectedState == null) return [];
+        if (_selectedState == null || _selectedState!.id == null) return [];
+        final String query =
+            name.trim() == (_selectedCity?.name ?? '').trim() ? '' : name;
         try {
           final res = await AddressRepository().getCityListByState(
             state_id: _selectedState!.id,
-            name: name,
+            name: query,
           );
           return res.cities ?? [];
         } catch (_) {
@@ -1209,7 +1337,9 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       },
       onSelectCountry: onSelectCountryDuringAdd,
       onSelectState: onSelectStateDuringAdd,
+      onClearState: onClearStateDuringAdd,
       onSelectCity: onSelectCityDuringAdd,
+      onClearCity: onClearCityDuringAdd,
       onSubmit: onAddressAdd,
     );
   }
@@ -1226,6 +1356,8 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       cityController: _cityControllerListForUpdate[index],
       postalCodeController: _postalCodeControllerListForUpdate[index],
       phoneController: _phoneControllerListForUpdate[index],
+      getSelectedState: () => _selectedStateListForUpdate[index],
+      getSelectedCity: () => _selectedCityListForUpdate[index],
       countrySuggestions: (name) async {
         try {
           final res = await AddressRepository().getCountryList(name: name);
@@ -1235,12 +1367,19 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
         }
       },
       stateSuggestions: (name) async {
-        final selectedCountry = _selectedCountryListForUpdate[index];
-        if (selectedCountry == null) return [];
+        final existingCountry = _selectedCountryListForUpdate[index];
+        final country = (existingCountry?.id != null ? existingCountry : null) ??
+            await _ensureDefaultCountry();
+        if (country == null || country.id == null) return [];
+        _selectedCountryListForUpdate[index] = country;
+        final String query =
+            name.trim() == (_selectedStateListForUpdate[index]?.name ?? '').trim()
+                ? ''
+                : name;
         try {
           final res = await AddressRepository().getStateListByCountry(
-            country_id: selectedCountry.id,
-            name: name,
+            country_id: country.id,
+            name: query,
           );
           return res.states ?? [];
         } catch (_) {
@@ -1249,11 +1388,15 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       },
       citySuggestions: (name) async {
         final selectedState = _selectedStateListForUpdate[index];
-        if (selectedState == null) return [];
+        if (selectedState == null || selectedState.id == null) return [];
+        final String query =
+            name.trim() == (_selectedCityListForUpdate[index]?.name ?? '').trim()
+                ? ''
+                : name;
         try {
           final res = await AddressRepository().getCityListByState(
             state_id: selectedState.id,
-            name: name,
+            name: query,
           );
           return res.cities ?? [];
         } catch (_) {
@@ -1264,8 +1407,12 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
           onSelectCountryDuringUpdate(index, country, setModalState),
       onSelectState: (state, setModalState) =>
           onSelectStateDuringUpdate(index, state, setModalState),
+      onClearState: (setModalState) =>
+          onClearStateDuringUpdate(index, setModalState),
       onSelectCity: (city, setModalState) =>
           onSelectCityDuringUpdate(index, city, setModalState),
+      onClearCity: (setModalState) =>
+          onClearCityDuringUpdate(index, setModalState),
       onSubmit: (modalCtx, setModalState) =>
           onAddressUpdate(modalCtx, setModalState, index, id),
     );
@@ -1281,15 +1428,21 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
     required TextEditingController cityController,
     required TextEditingController postalCodeController,
     required TextEditingController phoneController,
+    required MyState? Function() getSelectedState,
+    required City? Function() getSelectedCity,
     required Future<List<Country>> Function(String) countrySuggestions,
     required Future<List<MyState>> Function(String) stateSuggestions,
     required Future<List<City>> Function(String) citySuggestions,
     required void Function(Country, StateSetter) onSelectCountry,
     required void Function(MyState, StateSetter) onSelectState,
+    required void Function(StateSetter) onClearState,
     required void Function(City, StateSetter) onSelectCity,
+    required void Function(StateSetter) onClearCity,
     required Future<void> Function(BuildContext, StateSetter) onSubmit,
   }) {
     final bool isRtl = app_language_rtl.$ ?? true;
+    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
+    bool hasAttemptedSubmit = false;
 
     return showModalBottomSheet(
       context: context,
@@ -1363,279 +1516,391 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
                           16,
                           keyboardInset + bottomSafe + 20,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildFormLabel(
-                              "${AppLocalizations.of(ctx).address_ucf} *",
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: addressController,
-                              maxLines: 2,
-                              minLines: 1,
-                              keyboardType: TextInputType.multiline,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: MyTheme.dark_font_grey,
-                                fontWeight: FontWeight.w500,
+                        child: Form(
+                          key: formKey,
+                          autovalidateMode: hasAttemptedSubmit
+                              ? AutovalidateMode.onUserInteraction
+                              : AutovalidateMode.disabled,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // الدولة (معمول لها كومنت - يتم اختيار الكويت تلقائيًا)
+                              // _buildFormLabel(
+                              //   "${AppLocalizations.of(ctx).country_ucf} *",
+                              // ),
+                              // const SizedBox(height: 6),
+                              // TypeAheadField<Country>(
+                              //   controller: countryController,
+                              //   suggestionsCallback: countrySuggestions,
+                              //   builder: (context, controller, focusNode) {
+                              //     return TextField(
+                              //       controller: controller,
+                              //       focusNode: focusNode,
+                              //       style: TextStyle(
+                              //         fontSize: 14,
+                              //         color: MyTheme.dark_font_grey,
+                              //         fontWeight: FontWeight.w500,
+                              //       ),
+                              //       decoration: buildAddressInputDecoration(
+                              //         ctx,
+                              //         AppLocalizations.of(ctx).enter_country_ucf,
+                              //       ),
+                              //     );
+                              //   },
+                              //   loadingBuilder: (context) => Padding(
+                              //     padding: const EdgeInsets.all(14),
+                              //     child: Center(
+                              //       child: Text(
+                              //         AppLocalizations.of(ctx)
+                              //             .loading_countries_ucf,
+                              //         style: TextStyle(color: MyTheme.medium_grey),
+                              //       ),
+                              //     ),
+                              //   ),
+                              //   itemBuilder: (context, Country country) {
+                              //     return ListTile(
+                              //       dense: true,
+                              //       title: Text(
+                              //         country.name ?? '',
+                              //         style: TextStyle(
+                              //           color: MyTheme.dark_font_grey,
+                              //           fontSize: 13.5,
+                              //         ),
+                              //       ),
+                              //     );
+                              //   },
+                              //   onSelected: (value) =>
+                              //       onSelectCountry(value, setModalState),
+                              // ),
+                              // const SizedBox(height: 14),
+                              _buildFormLabel(
+                                "${AppLocalizations.of(ctx).state_ucf} *",
                               ),
-                              decoration: buildAddressInputDecoration(
-                                ctx,
-                                AppLocalizations.of(ctx).enter_address_ucf,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFormLabel(
-                              "${AppLocalizations.of(ctx).country_ucf} *",
-                            ),
-                            const SizedBox(height: 6),
-                            TypeAheadField<Country>(
-                              controller: countryController,
-                              suggestionsCallback: countrySuggestions,
-                              builder: (context, controller, focusNode) {
-                                return TextField(
-                                  controller: controller,
-                                  focusNode: focusNode,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: MyTheme.dark_font_grey,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  decoration: buildAddressInputDecoration(
-                                    ctx,
-                                    AppLocalizations.of(ctx).enter_country_ucf,
-                                  ),
-                                );
-                              },
-                              loadingBuilder: (context) => Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(ctx)
-                                        .loading_countries_ucf,
-                                    style:
-                                        TextStyle(color: MyTheme.medium_grey),
-                                  ),
-                                ),
-                              ),
-                              itemBuilder: (context, Country country) {
-                                return ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    country.name ?? '',
+                              const SizedBox(height: 6),
+                              TypeAheadField<MyState>(
+                                controller: stateController,
+                                suggestionsCallback: stateSuggestions,
+                                builder: (context, controller, focusNode) {
+                                  return TextFormField(
+                                    controller: controller,
+                                    focusNode: focusNode,
                                     style: TextStyle(
+                                      fontSize: 14,
                                       color: MyTheme.dark_font_grey,
-                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    onChanged: (value) {
+                                      final current = getSelectedState();
+                                      if (current != null &&
+                                          value.trim() !=
+                                              (current.name ?? '').trim()) {
+                                        onClearState(setModalState);
+                                      }
+                                    },
+                                    validator: (_) {
+                                      if (getSelectedState() == null) {
+                                        return AppLocalizations.of(ctx)
+                                            .state_required;
+                                      }
+                                      return null;
+                                    },
+                                    decoration: buildAddressInputDecoration(
+                                      ctx,
+                                      AppLocalizations.of(ctx).enter_state_ucf,
+                                      suffixIcon: const Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        color: MyTheme.grey_153,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                loadingBuilder: (context) => Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Center(
+                                    child: Text(
+                                      AppLocalizations.of(ctx)
+                                          .loading_states_ucf,
+                                      style:
+                                          TextStyle(color: MyTheme.medium_grey),
                                     ),
                                   ),
-                                );
-                              },
-                              onSelected: (value) =>
-                                  onSelectCountry(value, setModalState),
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFormLabel(
-                              "${AppLocalizations.of(ctx).state_ucf} *",
-                            ),
-                            const SizedBox(height: 6),
-                            TypeAheadField<MyState>(
-                              controller: stateController,
-                              suggestionsCallback: stateSuggestions,
-                              builder: (context, controller, focusNode) {
-                                return TextField(
-                                  controller: controller,
-                                  focusNode: focusNode,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: MyTheme.dark_font_grey,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  decoration: buildAddressInputDecoration(
-                                    ctx,
-                                    AppLocalizations.of(ctx).enter_state_ucf,
-                                  ),
-                                );
-                              },
-                              loadingBuilder: (context) => Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(ctx).loading_states_ucf,
-                                    style:
-                                        TextStyle(color: MyTheme.medium_grey),
-                                  ),
                                 ),
-                              ),
-                              itemBuilder: (context, MyState state) {
-                                return ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    state.name ?? '',
-                                    style: TextStyle(
-                                      color: MyTheme.dark_font_grey,
-                                      fontSize: 13.5,
+                                emptyBuilder: (context) => Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Center(
+                                    child: Text(
+                                      AppLocalizations.of(ctx)
+                                          .no_state_available,
+                                      style:
+                                          TextStyle(color: MyTheme.medium_grey),
                                     ),
                                   ),
-                                );
-                              },
-                              onSelected: (value) =>
-                                  onSelectState(value, setModalState),
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFormLabel(
-                              "${AppLocalizations.of(ctx).city_ucf} *",
-                            ),
-                            const SizedBox(height: 6),
-                            TypeAheadField<City>(
-                              controller: cityController,
-                              suggestionsCallback: citySuggestions,
-                              builder: (context, controller, focusNode) {
-                                return TextField(
-                                  controller: controller,
-                                  focusNode: focusNode,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: MyTheme.dark_font_grey,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  decoration: buildAddressInputDecoration(
-                                    ctx,
-                                    AppLocalizations.of(ctx).enter_city_ucf,
-                                  ),
-                                );
-                              },
-                              loadingBuilder: (context) => Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Center(
-                                  child: Text(
-                                    AppLocalizations.of(ctx).loading_cities_ucf,
-                                    style:
-                                        TextStyle(color: MyTheme.medium_grey),
-                                  ),
                                 ),
+                                itemBuilder: (context, MyState state) {
+                                  return ListTile(
+                                    dense: true,
+                                    title: Text(
+                                      state.name ?? '',
+                                      style: TextStyle(
+                                        color: MyTheme.dark_font_grey,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                onSelected: (value) {
+                                  onSelectState(value, setModalState);
+                                  if (hasAttemptedSubmit) {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                      formKey.currentState?.validate();
+                                    });
+                                  }
+                                },
                               ),
-                              itemBuilder: (context, City city) {
-                                return ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    city.name ?? '',
+                              const SizedBox(height: 14),
+                              _buildFormLabel(
+                                "${AppLocalizations.of(ctx).city_ucf} *",
+                              ),
+                              const SizedBox(height: 6),
+                              TypeAheadField<City>(
+                                key: ValueKey(
+                                  'city_${getSelectedState()?.id ?? 0}',
+                                ),
+                                controller: cityController,
+                                suggestionsCallback: citySuggestions,
+                                builder: (context, controller, focusNode) {
+                                  return TextFormField(
+                                    controller: controller,
+                                    focusNode: focusNode,
                                     style: TextStyle(
+                                      fontSize: 14,
                                       color: MyTheme.dark_font_grey,
-                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    onChanged: (value) {
+                                      final current = getSelectedCity();
+                                      if (current != null &&
+                                          value.trim() !=
+                                              (current.name ?? '').trim()) {
+                                        onClearCity(setModalState);
+                                      }
+                                    },
+                                    validator: (_) {
+                                      if (getSelectedCity() == null) {
+                                        return AppLocalizations.of(ctx)
+                                            .city_required;
+                                      }
+                                      return null;
+                                    },
+                                    decoration: buildAddressInputDecoration(
+                                      ctx,
+                                      AppLocalizations.of(ctx).enter_city_ucf,
+                                      suffixIcon: const Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        color: MyTheme.grey_153,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                loadingBuilder: (context) => Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Center(
+                                    child: Text(
+                                      AppLocalizations.of(ctx)
+                                          .loading_cities_ucf,
+                                      style:
+                                          TextStyle(color: MyTheme.medium_grey),
                                     ),
                                   ),
-                                );
-                              },
-                              onSelected: (value) =>
-                                  onSelectCity(value, setModalState),
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFormLabel(
-                              AppLocalizations.of(ctx).postal_code,
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: postalCodeController,
-                              keyboardType: TextInputType.number,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: MyTheme.dark_font_grey,
-                                fontWeight: FontWeight.w500,
+                                ),
+                                emptyBuilder: (context) => Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Center(
+                                    child: Text(
+                                      getSelectedState() == null
+                                          ? AppLocalizations.of(ctx)
+                                              .select_a_state_first
+                                          : AppLocalizations.of(ctx)
+                                              .no_city_available,
+                                      style:
+                                          TextStyle(color: MyTheme.medium_grey),
+                                    ),
+                                  ),
+                                ),
+                                itemBuilder: (context, City city) {
+                                  return ListTile(
+                                    dense: true,
+                                    title: Text(
+                                      city.name ?? '',
+                                      style: TextStyle(
+                                        color: MyTheme.dark_font_grey,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                onSelected: (value) {
+                                  onSelectCity(value, setModalState);
+                                  if (hasAttemptedSubmit) {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                      formKey.currentState?.validate();
+                                    });
+                                  }
+                                },
                               ),
-                              decoration: buildAddressInputDecoration(
-                                ctx,
-                                AppLocalizations.of(ctx).enter_postal_code_ucf,
+                              const SizedBox(height: 14),
+                              _buildFormLabel(
+                                "${AppLocalizations.of(ctx).address_ucf} *",
                               ),
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFormLabel(
-                              AppLocalizations.of(ctx).phone_ucf,
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: phoneController,
-                              keyboardType: TextInputType.phone,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: MyTheme.dark_font_grey,
-                                fontWeight: FontWeight.w500,
+                              const SizedBox(height: 6),
+                              TextFormField(
+                                controller: addressController,
+                                maxLines: 2,
+                                minLines: 1,
+                                keyboardType: TextInputType.multiline,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: MyTheme.dark_font_grey,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return AppLocalizations.of(ctx)
+                                        .address_required;
+                                  }
+                                  return null;
+                                },
+                                decoration: buildAddressInputDecoration(
+                                  ctx,
+                                  AppLocalizations.of(ctx).enter_address_ucf,
+                                ),
                               ),
-                              decoration: buildAddressInputDecoration(
-                                ctx,
-                                AppLocalizations.of(ctx).enter_phone_number,
+                              // الرمز البريدي (معمول له كومنت بدون حذف)
+                              // const SizedBox(height: 14),
+                              // _buildFormLabel(
+                              //   AppLocalizations.of(ctx).postal_code,
+                              // ),
+                              // const SizedBox(height: 6),
+                              // TextField(
+                              //   controller: postalCodeController,
+                              //   keyboardType: TextInputType.number,
+                              //   style: TextStyle(
+                              //     fontSize: 14,
+                              //     color: MyTheme.dark_font_grey,
+                              //     fontWeight: FontWeight.w500,
+                              //   ),
+                              //   decoration: buildAddressInputDecoration(
+                              //     ctx,
+                              //     AppLocalizations.of(ctx).enter_postal_code_ucf,
+                              //   ),
+                              // ),
+                              const SizedBox(height: 14),
+                              _buildFormLabel(
+                                "${AppLocalizations.of(ctx).phone_ucf} *",
                               ),
-                            ),
-                            const SizedBox(height: 22),
-                            Row(
-                              children: [
-                                Expanded(
-                                  flex: 3,
-                                  child: Material(
-                                    color: MyTheme.mainColor,
-                                    borderRadius: BorderRadius.circular(12),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
-                                      onTap: () => Navigator.of(ctx).pop(),
-                                      child: Container(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 48,
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          LangText(ctx).local.close_ucf,
-                                          style: TextStyle(
-                                            color: MyTheme.dark_font_grey,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
+                              const SizedBox(height: 6),
+                              TextFormField(
+                                controller: phoneController,
+                                keyboardType: TextInputType.phone,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: MyTheme.dark_font_grey,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return AppLocalizations.of(ctx)
+                                        .phone_number_required;
+                                  }
+                                  return null;
+                                },
+                                decoration: buildAddressInputDecoration(
+                                  ctx,
+                                  AppLocalizations.of(ctx).enter_phone_number,
+                                ),
+                              ),
+                              const SizedBox(height: 22),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Material(
+                                      color: MyTheme.mainColor,
+                                      borderRadius: BorderRadius.circular(12),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InkWell(
+                                        onTap: () => Navigator.of(ctx).pop(),
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 48,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            LangText(ctx).local.close_ucf,
+                                            style: TextStyle(
+                                              color: MyTheme.dark_font_grey,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  flex: 5,
-                                  child: Material(
-                                    color: MyTheme.accent_color,
-                                    borderRadius: BorderRadius.circular(12),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
-                                      onTap: _isSubmitting
-                                          ? null
-                                          : () => onSubmit(ctx, setModalState),
-                                      child: Container(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 48,
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    flex: 5,
+                                    child: Material(
+                                      color: MyTheme.accent_color,
+                                      borderRadius: BorderRadius.circular(12),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InkWell(
+                                        onTap: _isSubmitting
+                                            ? null
+                                            : () {
+                                                if (!hasAttemptedSubmit) {
+                                                  setModalState(() {
+                                                    hasAttemptedSubmit = true;
+                                                  });
+                                                }
+                                                formKey.currentState
+                                                    ?.validate();
+                                                onSubmit(ctx, setModalState);
+                                              },
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 48,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: _isSubmitting
+                                              ? const SizedBox(
+                                                  width: 20,
+                                                  height: 20,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2.2,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : Text(
+                                                  submitLabel,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
                                         ),
-                                        alignment: Alignment.center,
-                                        child: _isSubmitting
-                                            ? const SizedBox(
-                                                width: 20,
-                                                height: 20,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2.2,
-                                                  color: Colors.white,
-                                                ),
-                                              )
-                                            : Text(
-                                                submitLabel,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 14.5,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ],
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1662,13 +1927,15 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
 
   InputDecoration buildAddressInputDecoration(
     BuildContext context,
-    String hintText,
-  ) {
+    String hintText, {
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       filled: true,
       fillColor: MyTheme.mainColor.withValues(alpha: 0.55),
       hintText: hintText,
       hintStyle: const TextStyle(fontSize: 13.0, color: MyTheme.grey_153),
+      suffixIcon: suffixIcon,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       enabledBorder: OutlineInputBorder(
         borderSide: BorderSide(color: MyTheme.light_grey),
@@ -1677,6 +1944,19 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
       focusedBorder: const OutlineInputBorder(
         borderSide: BorderSide(color: MyTheme.accent_color, width: 1.4),
         borderRadius: BorderRadius.all(Radius.circular(12.0)),
+      ),
+      errorBorder: const OutlineInputBorder(
+        borderSide: BorderSide(color: MyTheme.brick_red, width: 1.2),
+        borderRadius: BorderRadius.all(Radius.circular(12.0)),
+      ),
+      focusedErrorBorder: const OutlineInputBorder(
+        borderSide: BorderSide(color: MyTheme.brick_red, width: 1.5),
+        borderRadius: BorderRadius.all(Radius.circular(12.0)),
+      ),
+      errorStyle: const TextStyle(
+        fontSize: 11.5,
+        color: MyTheme.brick_red,
+        fontWeight: FontWeight.w500,
       ),
     );
   }
@@ -1693,25 +1973,26 @@ class _AddressState extends State<Address> with SafeSetStateMixin<Address>{
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Material(
-            color: MyTheme.accent_color,
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                Navigator.of(context).pop();
-              },
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 48),
-                alignment: Alignment.center,
-                child: Text(
-                  AppLocalizations.of(context).back_to_shipping_info,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: Material(
+              color: MyTheme.accent_color,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  Navigator.of(context).pop();
+                },
+                child: Center(
+                  child: Text(
+                    AppLocalizations.of(context).back_to_shipping_info,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

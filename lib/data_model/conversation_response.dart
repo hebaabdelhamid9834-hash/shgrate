@@ -21,19 +21,26 @@ class ConversationResponse {
   bool? success;
   int? status;
 
-  factory ConversationResponse.fromJson(Map<String, dynamic> json) => ConversationResponse(
-    conversation_item_list: List<ConversationItem>.from(json["data"].map((x) => ConversationItem.fromJson(x))),
-    meta: Meta.fromJson(json["meta"]),
-    success: json["success"],
-    status: json["status"],
-  );
+  factory ConversationResponse.fromJson(Map<String, dynamic> json) =>
+      ConversationResponse(
+        conversation_item_list: json["data"] == null
+            ? []
+            : List<ConversationItem>.from(
+                json["data"].map((x) => ConversationItem.fromJson(x)),
+              ),
+        meta: json["meta"] == null ? null : Meta.fromJson(json["meta"]),
+        success: json["success"],
+        status: json["status"],
+      );
 
   Map<String, dynamic> toJson() => {
-    "data": List<dynamic>.from(conversation_item_list!.map((x) => x.toJson())),
-    "meta": meta!.toJson(),
-    "success": success,
-    "status": status,
-  };
+        "data": conversation_item_list == null
+            ? []
+            : List<dynamic>.from(conversation_item_list!.map((x) => x.toJson())),
+        "meta": meta?.toJson(),
+        "success": success,
+        "status": status,
+      };
 }
 
 class ConversationItem {
@@ -71,7 +78,7 @@ class ConversationItem {
     title: json["title"],
     sender_viewed: json["sender_viewed"],
     receiver_viewed: json["receiver_viewed"],
-    date: DateTime.parse(json["date"]),
+    date: json["date"] == null ? null : DateTime.tryParse(json["date"].toString()),
   );
 
   Map<String, dynamic> toJson() => {
@@ -84,7 +91,7 @@ class ConversationItem {
     "title": title,
     "sender_viewed": sender_viewed,
     "receiver_viewed": receiver_viewed,
-    "date": date!.toIso8601String(),
+    "date": date?.toIso8601String(),
   };
 }
 

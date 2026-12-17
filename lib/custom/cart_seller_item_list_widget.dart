@@ -25,7 +25,9 @@ class CartSellerItemListWidget extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
       itemBuilder: (context, index) {
+        final cartItem = cartProvider.shopList[sellerIndex].cartItems[index];
         return CartSellerItemCardWidget(
+          key: ValueKey(cartItem.id ?? '${sellerIndex}_$index'),
           sellerIndex: sellerIndex,
           itemIndex: index,
           cartProvider: cartProvider,

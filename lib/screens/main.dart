@@ -20,6 +20,13 @@ class Main extends StatefulWidget {
   Main({super.key, go_back = true});
   late bool go_back;
 
+  static final ValueNotifier<int?> tabChangeRequest = ValueNotifier<int?>(null);
+
+  static void requestTab(int index) {
+    tabChangeRequest.value = null;
+    tabChangeRequest.value = index;
+  }
+
   @override
   _MainState createState() => _MainState();
 }
@@ -74,10 +81,32 @@ class _MainState extends State<Main> with SafeSetStateMixin<Main>{
     Provider.of<CartCounter>(context, listen: false).getCount();
   }
 
+  void _handleExternalTabRequest() {
+    final int? targetIndex = Main.tabChangeRequest.value;
+    if (targetIndex == null) return;
+    Main.tabChangeRequest.value = null;
+    if (!mounted) return;
+    if (targetIndex == _currentIndex) {
+      if (targetIndex == 0) {
+        _homeScrollToTopTrigger.value++;
+      }
+      return;
+    }
+    onTapped(targetIndex);
+  }
+
   @override
   void initState() {
     _homeTab = Home(scrollToTopTrigger: _homeScrollToTopTrigger);
     _categoriesTab = const CategoryList(slug: "", is_base_category: true);
+    Main.tabChangeRequest.addListener(_handleExternalTabRequest);
+    if (Main.tabChangeRequest.value != null) {
+      final int requested = Main.tabChangeRequest.value!;
+      Main.tabChangeRequest.value = null;
+      if (requested >= 0 && requested <= 3) {
+        _currentIndex = requested;
+      }
+    }
     fetchAll();
     //re appear statusbar in case it was not there in the previous page
     SystemChrome.setEnabledSystemUIMode(
@@ -89,6 +118,7 @@ class _MainState extends State<Main> with SafeSetStateMixin<Main>{
 
   @override
   void dispose() {
+    Main.tabChangeRequest.removeListener(_handleExternalTabRequest);
     _homeScrollToTopTrigger.dispose();
     super.dispose();
   }

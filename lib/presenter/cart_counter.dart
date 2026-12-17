@@ -20,6 +20,13 @@ import 'package:flutter/material.dart';
 class CartCounter extends ChangeNotifier {
   int cartCounter = 0;
 
+  void setCount(int count) {
+    final int next = count < 0 ? 0 : count;
+    if (cartCounter == next) return;
+    cartCounter = next;
+    notifyListeners();
+  }
+
   Future<void> getCount() async {
     var res = await CartRepository().getCartCount();
     // Ensure res.count is not null

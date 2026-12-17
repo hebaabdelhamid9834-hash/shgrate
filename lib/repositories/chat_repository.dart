@@ -15,8 +15,8 @@ class ChatRepository {
     final response = await ApiRequest.get(
         url: url,
         headers: {
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
+          "Authorization": "Bearer ${access_token.$ ?? ''}",
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
     return conversationResponseFromJson(response.body);
@@ -29,8 +29,8 @@ class ChatRepository {
     final response = await ApiRequest.get(
         url: url,
         headers: {
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!
+          "Authorization": "Bearer ${access_token.$ ?? ''}",
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
     return messageResponseFromJson(response.body);
@@ -49,8 +49,8 @@ class ChatRepository {
         url: url,
         headers: {
           "Content-Type": "application/json",
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!
+          "Authorization": "Bearer ${access_token.$ ?? ''}",
+          "App-Language": app_language.$ ?? 'ar',
         },
         body: postBody,
         middleware: BannedUser());
@@ -64,8 +64,8 @@ class ChatRepository {
     final response = await ApiRequest.get(
         url: url,
         headers: {
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!
+          "Authorization": "Bearer ${access_token.$ ?? ''}",
+          "App-Language": app_language.$ ?? 'ar',
         },
         middleware: BannedUser());
     return messageResponseFromJson(response.body);
@@ -87,8 +87,8 @@ class ChatRepository {
       url: url,
       headers: {
         "Content-Type": "application/json",
-        "Authorization": "Bearer ${access_token.$}",
-        "App-Language": app_language.$!
+        "Authorization": "Bearer ${access_token.$ ?? ''}",
+        "App-Language": app_language.$ ?? 'ar',
       },
       body: postBody,
       middleware: BannedUser(),

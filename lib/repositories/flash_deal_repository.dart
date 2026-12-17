@@ -1,9 +1,8 @@
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
 import 'package:active_ecommerce_cms_demo_app/data_model/flash_deal_response.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/api-request.dart';
-
-import 'package:active_ecommerce_cms_demo_app/helpers/system_config.dart';
 
 class FlashDealRepository {
   Future<FlashDealResponse> getFlashDeals() async {
@@ -11,7 +10,8 @@ class FlashDealRepository {
     final response = await ApiRequest.get(
       url: url,
       headers: {
-        "App-Language": app_language.$!,
+        "App-Language": app_language.$ ?? 'ar',
+        ...currencyHeader,
       },
     );
 
@@ -23,10 +23,8 @@ class FlashDealRepository {
     final response = await ApiRequest.get(
       url: url,
       headers: {
-        "App-Language": app_language.$!,
-        "Currency-Code": SystemConfig.systemCurrency!.code!,
-        "Currency-Exchange-Rate":
-            SystemConfig.systemCurrency!.exchangeRate.toString(),
+        "App-Language": app_language.$ ?? 'ar',
+        ...currencyHeader,
       },
     );
     return flashDealResponseFromJson(response.body.toString());

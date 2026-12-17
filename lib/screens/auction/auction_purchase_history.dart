@@ -1,18 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
-import 'package:one_context/one_context.dart';
-import 'package:shimmer/shimmer.dart';
-
-import 'package:active_ecommerce_cms_demo_app/custom/device_info.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/useful_elements.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/main_helpers.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/helpers/shimmer_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/auction_products_repository.dart';
 import 'package:active_ecommerce_cms_demo_app/screens/orders/order_details.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
+import 'package:flutter/material.dart';
+import 'package:one_context/one_context.dart';
 
 class PaymentStatus {
   String option_key;
@@ -20,17 +17,20 @@ class PaymentStatus {
 
   PaymentStatus(this.option_key, this.name);
 
-  static List<PaymentStatus> getPaymentStatusList() {
+  static List<PaymentStatus> getPaymentStatusList([BuildContext? ctx]) {
+    final targetContext = ctx ?? OneContext().context;
+    if (targetContext == null) {
+      return <PaymentStatus>[
+        PaymentStatus('', 'All'),
+        PaymentStatus('paid', 'Paid'),
+        PaymentStatus('unpaid', 'Unpaid'),
+      ];
+    }
+    final local = AppLocalizations.of(targetContext);
     return <PaymentStatus>[
-      PaymentStatus('', AppLocalizations.of(OneContext().context!)!.all_ucf),
-      PaymentStatus(
-        'paid',
-        AppLocalizations.of(OneContext().context!)!.paid_ucf,
-      ),
-      PaymentStatus(
-        'unpaid',
-        AppLocalizations.of(OneContext().context!)!.unpaid_ucf,
-      ),
+      PaymentStatus('', local.all_ucf),
+      PaymentStatus('paid', local.paid_ucf),
+      PaymentStatus('unpaid', local.unpaid_ucf),
     ];
   }
 }
@@ -41,21 +41,22 @@ class DeliveryStatus {
 
   DeliveryStatus(this.option_key, this.name);
 
-  static List<DeliveryStatus> getDeliveryStatusList() {
+  static List<DeliveryStatus> getDeliveryStatusList([BuildContext? ctx]) {
+    final targetContext = ctx ?? OneContext().context;
+    if (targetContext == null) {
+      return <DeliveryStatus>[
+        DeliveryStatus('', 'All'),
+        DeliveryStatus('confirmed', 'Confirmed'),
+        DeliveryStatus('on_the_way', 'On the way'),
+        DeliveryStatus('delivered', 'Delivered'),
+      ];
+    }
+    final local = AppLocalizations.of(targetContext);
     return <DeliveryStatus>[
-      DeliveryStatus('', AppLocalizations.of(OneContext().context!)!.all_ucf),
-      DeliveryStatus(
-        'confirmed',
-        AppLocalizations.of(OneContext().context!)!.confirmed_ucf,
-      ),
-      DeliveryStatus(
-        'on_the_way',
-        AppLocalizations.of(OneContext().context!)!.on_the_way_ucf,
-      ),
-      DeliveryStatus(
-        'delivered',
-        AppLocalizations.of(OneContext().context!)!.delivered_ucf,
-      ),
+      DeliveryStatus('', local.all_ucf),
+      DeliveryStatus('confirmed', local.confirmed_ucf),
+      DeliveryStatus('on_the_way', local.on_the_way_ucf),
+      DeliveryStatus('delivered', local.delivered_ucf),
     ];
   }
 }
@@ -67,141 +68,129 @@ class AuctionPurchaseHistory extends StatefulWidget {
   State<AuctionPurchaseHistory> createState() => _AuctionPurchaseHistoryState();
 }
 
-class _AuctionPurchaseHistoryState extends State<AuctionPurchaseHistory> with SafeSetStateMixin<AuctionPurchaseHistory>{
-  final ScrollController _scrollController = ScrollController(initialScrollOffset: 0);
+class _AuctionPurchaseHistoryState extends State<AuctionPurchaseHistory>
+    with SafeSetStateMixin<AuctionPurchaseHistory> {
+  final ScrollController _scrollController = ScrollController();
+
   int _page = 1;
   bool _isDataFetch = false;
-  bool _showMoreProductLoadingContainer = false;
-  List _purchaseList = [];
-  String _defaultPaymentStatusKey = '';
-  String _defaultDeliveryStatusKey = '';
+  bool _hasError = false;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  bool _filtersInitialized = false;
+  List<dynamic> _purchaseList = [];
 
-  final List<PaymentStatus> _paymentStatusList = PaymentStatus.getPaymentStatusList();
-  final List<DeliveryStatus> _deliveryStatusList = DeliveryStatus.getDeliveryStatusList();
-
+  List<PaymentStatus> _paymentStatusList = [];
+  List<DeliveryStatus> _deliveryStatusList = [];
   PaymentStatus? _selectedPaymentStatus;
   DeliveryStatus? _selectedDeliveryStatus;
 
-  List<DropdownMenuItem<PaymentStatus>>? _dropdownPaymentStatusItems;
-  List<DropdownMenuItem<DeliveryStatus>>? _dropdownDeliveryStatusItems;
-
-  init() {
-    _dropdownPaymentStatusItems = buildDropdownPaymentStatusItems(
-      _paymentStatusList,
-    );
-
-    _dropdownDeliveryStatusItems = buildDropdownDeliveryStatusItems(
-      _deliveryStatusList,
-    );
-
-    for (int x = 0; x < _dropdownPaymentStatusItems!.length; x++) {
-      if (_dropdownPaymentStatusItems![x].value!.option_key == _defaultPaymentStatusKey) {
-        _selectedPaymentStatus = _dropdownPaymentStatusItems![x].value;
-      }
-    }
-
-    for (int x = 0; x < _dropdownDeliveryStatusItems!.length; x++) {
-      if (_dropdownDeliveryStatusItems![x].value!.option_key == _defaultDeliveryStatusKey) {
-        _selectedDeliveryStatus = _dropdownDeliveryStatusItems![x].value;
-      }
-    }
+  void _initFilters(BuildContext context) {
+    if (_filtersInitialized) return;
+    _filtersInitialized = true;
+    _paymentStatusList = PaymentStatus.getPaymentStatusList(context);
+    _deliveryStatusList = DeliveryStatus.getDeliveryStatusList(context);
+    _selectedPaymentStatus = _paymentStatusList.first;
+    _selectedDeliveryStatus = _deliveryStatusList.first;
   }
 
-  resetFilterKeys() {
-    _defaultPaymentStatusKey = '';
-    _defaultDeliveryStatusKey = '';
-
-    setState(() {});
-  }
+  bool get _hasActiveFilters =>
+      (_selectedPaymentStatus?.option_key.isNotEmpty ?? false) ||
+      (_selectedDeliveryStatus?.option_key.isNotEmpty ?? false);
 
   Future<void> _onRefresh() async {
     cleanAll();
-    resetFilterKeys();
-    for (int x = 0; x < _dropdownPaymentStatusItems!.length; x++) {
-      if (_dropdownPaymentStatusItems![x].value!.option_key == _defaultPaymentStatusKey) {
-        _selectedPaymentStatus = _dropdownPaymentStatusItems![x].value;
-      }
+    if (_paymentStatusList.isNotEmpty) {
+      _selectedPaymentStatus = _paymentStatusList.first;
     }
-
-    for (int x = 0; x < _dropdownDeliveryStatusItems!.length; x++) {
-      if (_dropdownDeliveryStatusItems![x].value!.option_key == _defaultDeliveryStatusKey) {
-        _selectedDeliveryStatus = _dropdownDeliveryStatusItems![x].value;
-      }
+    if (_deliveryStatusList.isNotEmpty) {
+      _selectedDeliveryStatus = _deliveryStatusList.first;
     }
     setState(() {});
-    fetchAll();
+    await fetchAll();
   }
 
-  List<DropdownMenuItem<PaymentStatus>> buildDropdownPaymentStatusItems(
-    List paymentStatusList,
-  ) {
-    List<DropdownMenuItem<PaymentStatus>> items = [];
-    for (PaymentStatus item in paymentStatusList as Iterable<PaymentStatus>) {
-      items.add(DropdownMenuItem(value: item, child: Text(item.name)));
-    }
-    return items;
-  }
-
-  List<DropdownMenuItem<DeliveryStatus>> buildDropdownDeliveryStatusItems(
-    List deliveryStatusList,
-  ) {
-    List<DropdownMenuItem<DeliveryStatus>> items = [];
-    for (DeliveryStatus item in deliveryStatusList as Iterable<DeliveryStatus>) {
-      items.add(DropdownMenuItem(value: item, child: Text(item.name)));
-    }
-    return items;
-  }
-
-  cleanAll() {
+  void cleanAll() {
     _isDataFetch = false;
-    _showMoreProductLoadingContainer = false;
+    _hasError = false;
+    _isLoadingMore = false;
+    _hasMore = true;
     _purchaseList = [];
     _page = 1;
-
     setState(() {});
   }
 
-  getPurchaseList() async {
-    var purchaseListResponse = await AuctionProductsRepository().getAuctionPurchaseHistory(
-      page: _page,
-      payment_status: _selectedPaymentStatus!.option_key,
-      delivery_status: _selectedDeliveryStatus!.option_key,
-    );
-    if (purchaseListResponse.data!.isEmpty) {
-      ToastComponent.showDialog(
-        AppLocalizations.of(context).no_data_is_available,
-      );
+  Future<void> getPurchaseList({bool isLoadMore = false}) async {
+    if (isLoadMore && (_isLoadingMore || !_hasMore)) return;
+    if (isLoadMore) {
+      setState(() => _isLoadingMore = true);
     }
-    _purchaseList.addAll(purchaseListResponse.data!);
-    _showMoreProductLoadingContainer = false;
-    _isDataFetch = true;
-    setState(() {});
+
+    try {
+      final purchaseListResponse =
+          await AuctionProductsRepository().getAuctionPurchaseHistory(
+        page: _page,
+        payment_status: _selectedPaymentStatus?.option_key ?? '',
+        delivery_status: _selectedDeliveryStatus?.option_key ?? '',
+      );
+      if (!mounted) return;
+
+      final fetched = purchaseListResponse.data ?? <dynamic>[];
+      setState(() {
+        if (_page == 1) {
+          _purchaseList = List<dynamic>.from(fetched);
+        } else {
+          _purchaseList.addAll(fetched);
+        }
+        _isLoadingMore = false;
+        _isDataFetch = true;
+        _hasError = false;
+        _hasMore = fetched.isNotEmpty;
+      });
+    } catch (e) {
+      debugPrint('Failed to load auction purchase history: $e');
+      if (!mounted) return;
+      if (isLoadMore && _page > 1) {
+        _page--;
+      }
+      setState(() {
+        _isLoadingMore = false;
+        _isDataFetch = true;
+        if (_purchaseList.isEmpty) {
+          _hasError = true;
+        }
+      });
+    }
   }
 
-  scrollControllerPosition() {
+  void scrollControllerPosition() {
     _scrollController.addListener(() {
-      if (_scrollController.position.pixels == _scrollController.position.maxScrollExtent) {
-        _showMoreProductLoadingContainer = true;
-        setState(() {
-          print(_page);
-          _page++;
-        });
-        getPurchaseList();
+      if (!mounted || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      if (position.pixels >= position.maxScrollExtent - 180 &&
+          !_isLoadingMore &&
+          _isDataFetch &&
+          _hasMore) {
+        _page++;
+        getPurchaseList(isLoadMore: true);
       }
     });
   }
 
-  fetchAll() {
-    getPurchaseList();
-    setState(() {});
+  Future<void> fetchAll() async {
+    await getPurchaseList();
   }
 
   @override
   void initState() {
-    init();
-    scrollControllerPosition();
-    fetchAll();
     super.initState();
+    scrollControllerPosition();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _initFilters(context);
+      setState(() {});
+      fetchAll();
+    });
   }
 
   @override
@@ -212,520 +201,511 @@ class _AuctionPurchaseHistoryState extends State<AuctionPurchaseHistory> with Sa
 
   @override
   Widget build(BuildContext context) {
+    _initFilters(context);
+    final isRtl = app_language_rtl.$ ?? false;
+
     return Directionality(
-      textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: MyTheme.mainColor,
         appBar: buildAppBar(context),
-        // body: buildAuctionPurchaseList(),
-        body: buildAuctionPurchaseList(),
-      ),
-    );
-  }
-
-  buildAuctionPurchaseList() {
-    return RefreshIndicator(
-      color: MyTheme.accent_color,
-      backgroundColor: MyTheme.mainColor,
-      displacement: 0,
-      onRefresh: _onRefresh,
-      child: !_isDataFetch
-          ? buildOrderShimmer()
-          : CustomScrollView(
-              controller: _scrollController,
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
+        body: Column(
+          children: [
+            buildFilterBar(context),
+            Expanded(
+              child: RefreshIndicator(
+                color: MyTheme.accent_color,
+                backgroundColor: MyTheme.white,
+                onRefresh: _onRefresh,
+                child: buildAuctionPurchaseList(context),
               ),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _purchaseList.isNotEmpty
-                      ? ListView.separated(
-                          separatorBuilder: (context, index) {
-                            return const SizedBox(height: 14);
-                          },
-                          padding: EdgeInsets.only(
-                            top: 3,
-                            left: 20,
-                            right: 20,
-
-                            /// this is from bottom bar
-                            // ignore: dead_code
-                            bottom: false ? 95 : 15,
-                          ),
-                          itemCount: _purchaseList.length + 1,
-                          scrollDirection: Axis.vertical,
-                          physics: const BouncingScrollPhysics(
-                            parent: NeverScrollableScrollPhysics(),
-                          ),
-                          shrinkWrap: true,
-                          itemBuilder: (context, index) {
-                            if (index == _purchaseList.length) {
-                              return moreProductLoading();
-                            }
-                            return GestureDetector(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) {
-                                      return OrderDetails(
-                                        id: _purchaseList[index].id,
-                                      );
-                                    },
-                                  ),
-                                );
-                              },
-                              child: buildOrderListItemCard(index),
-                            );
-                          },
-                        )
-                      : SizedBox(
-                          height: DeviceInfo(context).width! - (AppBar().preferredSize.height + 75),
-                          child: Center(
-                            child: Text(
-                              LangText(context).local.no_data_is_available,
-                            ),
-                          ),
-                        ),
-                ),
-              ],
             ),
+          ],
+        ),
+      ),
     );
   }
 
-  // Widget buildOrderListItemCard(int index) {
-  //   return MyWidget.customCardView(
-  //     alignment: Alignment.center,
-  //     backgroundColor: MyTheme.white,
-  //     width: DeviceInfo(context).width!,
-  //     elevation: 0.0,
-  //     borderRadius: 10,
-  //     height: 103,
-  //     borderColor: MyTheme.white,
-  //     borderWidth: 1,
-  //     child: Padding(
-  //       padding: const EdgeInsets.fromLTRB(12, 14, 21, 12),
-  //       child: Row(
-  //         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-  //         crossAxisAlignment: CrossAxisAlignment.center,
-  //         children: [
-  //           Column(
-  //             crossAxisAlignment: CrossAxisAlignment.start,
-  //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-  //             children: [
-  //               Padding(
-  //                 padding: const EdgeInsets.only(left: 8),
-  //                 child: Text(
-  //                   _purchaseList[index].code!,
-  //                   style: const TextStyle(
-  //                       color: MyTheme.accent_color,
-  //                       fontSize: 13,
-  //                       fontWeight: FontWeight.bold),
-  //                 ),
-  //               ),
-  //               Padding(
-  //                 padding: const EdgeInsets.only(bottom: 0.0),
-  //                 child: Row(
-  //                   children: [
-  //                     Padding(
-  //                       padding: app_language_rtl.$!
-  //                           ? const EdgeInsets.only(left: 8.0)
-  //                           : const EdgeInsets.only(right: 8.0),
-  //                       // child: const Icon(
-  //                       //   Icons.calendar_today_outlined,
-  //                       //   size: 16,
-  //                       //   color: MyTheme.font_grey,
-  //                       // ),
-  //                     ),
-  //                     Text(_purchaseList[index].date!,
-  //                         style: const TextStyle(
-  //                             color: MyTheme.font_grey,
-  //                             fontSize: 12,
-  //                             fontWeight: FontWeight.w400)),
-  //                   ],
-  //                 ),
-  //               ),
-  //               Padding(
-  //                 padding: const EdgeInsets.only(bottom: 4.0),
-  //                 child: Row(
-  //                   children: [
-  //                     Padding(
-  //                       padding: app_language_rtl.$!
-  //                           ? const EdgeInsets.only(left: 8.0)
-  //                           : const EdgeInsets.only(right: 8.0),
-  //                       // child: const Icon(
-  //                       //   Icons.credit_card,
-  //                       //   size: 16,
-  //                       //   color: MyTheme.font_grey,
-  //                       // ),
-  //                     ),
-  //                     Text(
-  //                         "${AppLocalizations.of(context).payment_status_ucf} - ",
-  //                         style: const TextStyle(
-  //                             color: MyTheme.font_grey,
-  //                             fontSize: 12,
-  //                             fontWeight: FontWeight.w400)),
-  //                     Text(
-  //                       _purchaseList[index]
-  //                           .paymentStatus
-  //                           .toString()
-  //                           .replaceRange(
-  //                               0,
-  //                               1,
-  //                               _purchaseList[index]
-  //                                   .paymentStatus
-  //                                   .toString()
-  //                                   .characters
-  //                                   .first
-  //                                   .toString()
-  //                                   .toUpperCase()),
-  //                       style: TextStyle(
-  //                         color: _purchaseList[index].paymentStatus == "Paid"
-  //                             ? Colors.green
-  //                             : Colors.red,
-  //                         fontSize: 12,
-  //                         fontWeight: FontWeight.w600,
-  //                       ),
-  //                     ),
-  //                   ],
-  //                 ),
-  //               ),
-  //               Row(
-  //                 children: [
-  //                   Padding(
-  //                     padding: app_language_rtl.$!
-  //                         ? const EdgeInsets.only(left: 8.0)
-  //                         : const EdgeInsets.only(right: 8.0),
-  //                     // child: const Icon(
-  //                     //   Icons.local_shipping_outlined,
-  //                     //   size: 16,
-  //                     //   color: MyTheme.font_grey,
-  //                     // ),
-  //                   ),
-  //                   Text(
-  //                       "${AppLocalizations.of(context).delivery_status_ucf} -",
-  //                       style: const TextStyle(
-  //                           color: MyTheme.font_grey,
-  //                           fontSize: 12,
-  //                           fontWeight: FontWeight.w400)),
-  //                   Text(_purchaseList[index].deliveryStatus!,
-  //                       style: const TextStyle(
-  //                           color: MyTheme.font_grey,
-  //                           fontSize: 12,
-  //                           fontWeight: FontWeight.w400)),
-  //                 ],
-  //               ),
-  //             ],
-  //           ),
-  //           Text(
-  //             convertPrice(_purchaseList[index].amount!),
-  //             style: const TextStyle(
-  //                 color: MyTheme.accent_color,
-  //                 fontSize: 16,
-  //                 fontWeight: FontWeight.bold),
-  //           )
-  //         ],
-  //       ),
-  //     ),
-  //   );
-  // }
-
-  Widget buildOrderListItemCard(int index) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 14, 21, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(6.0),
+  AppBar buildAppBar(BuildContext context) {
+    return AppBar(
+      backgroundColor: MyTheme.mainColor,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0.0,
+      elevation: 0.0,
+      centerTitle: false,
+      titleSpacing: 0,
+      leading: UsefulElements.backButton(context),
+      title: Text(
+        AppLocalizations.of(context).auction_purchase_history_ucf,
+        style: TextStyle(
+          fontSize: 17,
+          color: MyTheme.dark_font_grey,
+          fontWeight: FontWeight.w700,
+        ),
       ),
+    );
+  }
+
+  Widget buildFilterBar(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  _purchaseList[index].code!,
-                  style: const TextStyle(
-                    color: MyTheme.accent_color,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 0.0),
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: app_language_rtl.$! ? const EdgeInsets.only(left: 8.0) : const EdgeInsets.only(right: 8.0),
-                      // child: const Icon(
-                      //   Icons.calendar_today_outlined,
-                      //   size: 16,
-                      //   color: MyTheme.font_grey,
-                      // ),
-                    ),
-                    Text(
-                      _purchaseList[index].date!,
-                      style: const TextStyle(
-                        color: MyTheme.font_grey,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
+          Expanded(
+            child: _buildFilterBox<PaymentStatus>(
+              label: AppLocalizations.of(context).payment_status_ucf,
+              value: _selectedPaymentStatus,
+              items: _paymentStatusList
+                  .map(
+                    (item) => DropdownMenuItem<PaymentStatus>(
+                      value: item,
+                      child: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: MyTheme.dark_font_grey,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: app_language_rtl.$! ? const EdgeInsets.only(left: 8.0) : const EdgeInsets.only(right: 8.0),
-                      // child: const Icon(
-                      //   Icons.credit_card,
-                      //   size: 16,
-                      //   color: MyTheme.font_grey,
-                      // ),
-                    ),
-                    Text(
-                      "${AppLocalizations.of(context).payment_status_ucf} - ",
-                      style: const TextStyle(
-                        color: MyTheme.font_grey,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                    Text(
-                      _purchaseList[index].paymentStatus.toString().replaceRange(
-                            0,
-                            1,
-                            _purchaseList[index].paymentStatus.toString().characters.first.toString().toUpperCase(),
-                          ),
-                      style: TextStyle(
-                        color: _purchaseList[index].paymentStatus == "Paid" ? Colors.green : Colors.red,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Row(
-                children: [
-                  Padding(
-                    padding: app_language_rtl.$! ? const EdgeInsets.only(left: 8.0) : const EdgeInsets.only(right: 8.0),
-                    // child: const Icon(
-                    //   Icons.local_shipping_outlined,
-                    //   size: 16,
-                    //   color: MyTheme.font_grey,
-                    // ),
-                  ),
-                  Text(
-                    "${AppLocalizations.of(context).delivery_status_ucf} -",
-                    style: const TextStyle(
-                      color: MyTheme.font_grey,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                  Text(
-                    _purchaseList[index].deliveryStatus!,
-                    style: const TextStyle(
-                      color: MyTheme.font_grey,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  )
+                  .toList(),
+              onChanged: (selectedFilter) {
+                if (selectedFilter == null) return;
+                setState(() => _selectedPaymentStatus = selectedFilter);
+                cleanAll();
+                fetchAll();
+              },
+            ),
           ),
-          Text(
-            convertPrice(_purchaseList[index].amount!),
-            style: const TextStyle(
-              color: MyTheme.accent_color,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+          const SizedBox(width: 10),
+          Expanded(
+            child: _buildFilterBox<DeliveryStatus>(
+              label: AppLocalizations.of(context).delivery_status_ucf,
+              value: _selectedDeliveryStatus,
+              items: _deliveryStatusList
+                  .map(
+                    (item) => DropdownMenuItem<DeliveryStatus>(
+                      value: item,
+                      child: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: MyTheme.dark_font_grey,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (selectedFilter) {
+                if (selectedFilter == null) return;
+                setState(() => _selectedDeliveryStatus = selectedFilter);
+                cleanAll();
+                fetchAll();
+              },
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildFilterBox<T>({
+    required String label,
+    required T? value,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: MyTheme.light_grey),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: MyTheme.font_grey,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 2),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<T>(
+              isDense: true,
+              isExpanded: true,
+              dropdownColor: MyTheme.white,
+              borderRadius: BorderRadius.circular(12),
+              icon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: MyTheme.dark_font_grey,
+                size: 18,
+              ),
+              value: value,
+              items: items,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildAuctionPurchaseList(BuildContext context) {
+    if (!_isDataFetch) {
+      return buildOrderShimmer();
+    }
+
+    if (_hasError && _purchaseList.isEmpty) {
+      return _buildErrorState(context);
+    }
+
+    if (_purchaseList.isEmpty) {
+      return _buildEmptyState(context);
+    }
+
+    return ListView.separated(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: _purchaseList.length + (_isLoadingMore ? 1 : 0),
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        if (index == _purchaseList.length) {
+          return moreProductLoading();
+        }
+        return Material(
+          color: MyTheme.white,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => OrderDetails(
+                    id: _purchaseList[index].id,
+                  ),
+                ),
+              );
+            },
+            child: buildOrderListItemCard(index),
+          ),
+        );
+      },
+    );
+  }
+
+  String _formatStatusLabel(dynamic rawStatus) {
+    final text = (rawStatus ?? '').toString().trim();
+    if (text.isEmpty) return '-';
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
+  Widget buildOrderListItemCard(int index) {
+    final item = _purchaseList[index];
+    final paymentStatusRaw = (item.paymentStatus ?? '').toString().trim();
+    final isPaid = paymentStatusRaw.toLowerCase() == 'paid';
+    final amountText =
+        (item.amount ?? '').toString().isNotEmpty ? convertPrice(item.amount!) : '-';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: MyTheme.light_grey.withValues(alpha: 0.85)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.code ?? '-',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: MyTheme.accent_color,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                amountText,
+                style: TextStyle(
+                  color: MyTheme.dark_font_grey,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(
+                Icons.calendar_today_outlined,
+                size: 13,
+                color: MyTheme.font_grey,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                item.date ?? '-',
+                style: const TextStyle(
+                  color: MyTheme.font_grey,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (isPaid ? MyTheme.green : MyTheme.brick_red)
+                      .withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${AppLocalizations.of(context).payment_status_ucf}: ${_formatStatusLabel(paymentStatusRaw)}',
+                  style: TextStyle(
+                    color: isPaid ? MyTheme.green : MyTheme.brick_red,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: MyTheme.mainColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${AppLocalizations.of(context).delivery_status_ucf}: ${item.deliveryStatus ?? '-'}',
+                  style: const TextStyle(
+                    color: MyTheme.font_grey,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context) {
+    final isRtl = app_language_rtl.$ ?? false;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          decoration: BoxDecoration(
+            color: MyTheme.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: MyTheme.accent_color.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.receipt_long_outlined,
+                  size: 30,
+                  color: MyTheme.accent_color,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                LangText(context).local.no_data_is_available,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: MyTheme.dark_font_grey,
+                ),
+              ),
+              if (_hasActiveFilters) ...[
+                const SizedBox(height: 18),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: MyTheme.accent_color,
+                    foregroundColor: MyTheme.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _onRefresh,
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                  label: Text(
+                    isRtl ? 'إعادة ضبط الفلاتر' : 'Reset filters',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorState(BuildContext context) {
+    final isRtl = app_language_rtl.$ ?? false;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          decoration: BoxDecoration(
+            color: MyTheme.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: MyTheme.brick_red.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 30,
+                  color: MyTheme.brick_red,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                AppLocalizations.of(context).network_error,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: MyTheme.dark_font_grey,
+                ),
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: MyTheme.accent_color,
+                  foregroundColor: MyTheme.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _onRefresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(
+                  isRtl ? 'إعادة المحاولة' : 'Retry',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   Widget moreProductLoading() {
-    return _showMoreProductLoadingContainer
-        ? Container(
-            alignment: Alignment.center,
-            child: const SizedBox(
-              height: 40,
-              width: 40,
-              child: Row(
-                children: [
-                  SizedBox(width: 2, height: 2),
-                  CircularProgressIndicator(),
-                ],
-              ),
-            ),
-          )
-        : const SizedBox(height: 5, width: 5);
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox(
+          height: 24,
+          width: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: MyTheme.accent_color,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget buildOrderShimmer() {
-    return SizedBox(
-      height: DeviceInfo(context).width! - (AppBar().preferredSize.height + 90),
-      child: SingleChildScrollView(
-        child: ListView.builder(
-          controller: _scrollController,
-          itemCount: 10,
-          scrollDirection: Axis.vertical,
-          physics: const NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          itemBuilder: (context, index) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 8.0,
-              ),
-              child: Shimmer.fromColors(
-                baseColor: MyTheme.shimmer_base,
-                highlightColor: MyTheme.shimmer_highlighted,
-                child: Container(
-                  height: 75,
-                  width: double.infinity,
-                  color: Colors.white,
-                ),
-              ),
-            );
-          },
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      itemCount: 6,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (_, __) => ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: ShimmerHelper().buildBasicShimmer(
+          height: 100.0,
+          width: double.infinity,
         ),
-      ),
-    );
-  }
-
-  buildAppBar(BuildContext context) {
-    return PreferredSize(
-      preferredSize: Size.fromHeight(98.0),
-      child: AppBar(
-        centerTitle: false,
-        backgroundColor: MyTheme.mainColor,
-        automaticallyImplyLeading: false,
-        scrolledUnderElevation: 0.0,
-        actions: [Container()],
-        elevation: 0.0,
-        titleSpacing: 0,
-        flexibleSpace: Padding(
-          padding: const EdgeInsets.fromLTRB(0.0, 16.0, 0.0, 0.0),
-          child: Column(
-            children: [
-              Padding(
-                padding: MediaQuery.of(context).viewPadding.top > 30 //MediaQuery.of(context).viewPadding.top is the status bar height, with a notch phone it results almost 50, without a notch it shows 24.0.For safety we have checked if its greater than thirty
-                    ? const EdgeInsets.only(top: 36.0)
-                    : const EdgeInsets.only(top: 14.0),
-                child: buildTopAppBarContainer(),
-              ),
-              buildBottomAppBar(context),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  buildBottomAppBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(3),
-            ),
-            padding: EdgeInsets.symmetric(horizontal: 14),
-            height: 36,
-            width: MediaQuery.of(context).size.width * .35,
-            child: DropdownButton<PaymentStatus>(
-              isExpanded: true,
-              icon: Icon(Icons.expand_more, color: Colors.black54),
-              hint: Text(
-                AppLocalizations.of(context).all_payments_ucf,
-                style: TextStyle(color: MyTheme.font_grey, fontSize: 12),
-              ),
-              iconSize: 14,
-              underline: SizedBox(),
-              value: _selectedPaymentStatus,
-              items: _dropdownPaymentStatusItems,
-              onChanged: (PaymentStatus? selectedFilter) {
-                setState(() {
-                  _selectedPaymentStatus = selectedFilter;
-                });
-                cleanAll();
-                fetchAll();
-              },
-            ),
-          ),
-          Container(
-            // decoration: BoxDecorations.buildBoxDecoration_1(),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(3),
-            ),
-            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            height: 36,
-            width: MediaQuery.of(context).size.width * .35,
-            child: DropdownButton<DeliveryStatus>(
-              icon: Icon(Icons.expand_more, color: Colors.black54),
-              isExpanded: true,
-              hint: Text(
-                AppLocalizations.of(context).all_deliveries_ucf,
-                style: TextStyle(color: MyTheme.font_grey, fontSize: 12),
-              ),
-              iconSize: 14,
-              underline: SizedBox(),
-              value: _selectedDeliveryStatus,
-              items: _dropdownDeliveryStatusItems,
-              onChanged: (DeliveryStatus? selectedFilter) {
-                setState(() {
-                  _selectedDeliveryStatus = selectedFilter;
-                });
-                cleanAll();
-                fetchAll();
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Container buildTopAppBarContainer() {
-    return Container(
-      child: Row(
-        children: [
-          Builder(
-            builder: (context) => IconButton(
-              padding: EdgeInsets.zero,
-              icon: UsefulElements.backIcon(context),
-              onPressed: () {
-                return Navigator.of(context).pop();
-              },
-            ),
-          ),
-          Text(
-            AppLocalizations.of(context).auction_purchase_history_ucf,
-            style: TextStyle(
-              fontSize: 16,
-              color: MyTheme.dark_font_grey,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
       ),
     );
   }

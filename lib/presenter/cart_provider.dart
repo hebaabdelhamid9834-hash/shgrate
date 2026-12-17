@@ -21,6 +21,8 @@ class CartProvider extends ChangeNotifier {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScrollController _mainScrollController = ScrollController();
   final Map<int, String> _productSlugCache = {};
+  final Set<int> _deletingCartIds = {};
+  int _mutationVersion = 0;
   List _shopList = [];
   CartResponse? _shopResponse;
   bool _isInitial = true;
@@ -130,6 +132,7 @@ class CartProvider extends ChangeNotifier {
 
     if (currentQty < upper) {
       final int previousQty = currentQty;
+      _mutationVersion++;
       item.quantity = currentQty + 1;
       notifyListeners();
       process(
@@ -161,6 +164,7 @@ class CartProvider extends ChangeNotifier {
 
     if (currentQty > lower) {
       final int previousQty = currentQty;
+      _mutationVersion++;
       item.quantity = currentQty - 1;
       notifyListeners();
       process(
@@ -288,19 +292,222 @@ class CartProvider extends ChangeNotifier {
     );
   }
 
-  Future<void> confirmDelete(BuildContext context, String cartId) async {
-    try {
-      var cartDeleteResponse = await CartRepository().getCartDeleteResponse(
-        int.parse(cartId),
-      );
-      if (!context.mounted) return;
+  double? _parsePriceNumber(String? raw) {
+    if (raw == null) return null;
+    final match = RegExp(r'[0-9][0-9,]*(?:\.[0-9]+)?').firstMatch(raw);
+    if (match == null) return null;
+    return double.tryParse(match.group(0)!.replaceAll(',', ''));
+  }
 
-      ToastComponent.showDialog(cartDeleteResponse.message);
+  String _replacePriceAmount(String? template, double newAmount) {
+    final double clamped = newAmount < 0 ? 0.0 : newAmount;
+    if (template != null && template.trim().isNotEmpty) {
+      final match = RegExp(r'[0-9][0-9,]*(?:\.[0-9]+)?').firstMatch(template);
+      if (match != null) {
+        final String matched = match.group(0)!;
+        final int dotIndex = matched.indexOf('.');
+        final int decimals =
+            dotIndex == -1 ? 0 : (matched.length - dotIndex - 1);
+        final String formattedNum = clamped.toStringAsFixed(decimals);
+        return template.replaceRange(match.start, match.end, formattedNum);
+      }
+    }
+    return "${SystemConfig.systemCurrency?.symbol ?? ''}${clamped.toStringAsFixed(2)}";
+  }
+
+  int _totalCartItemsCount() {
+    int count = 0;
+    for (final shop in _shopList) {
+      final items = shop.cartItems;
+      if (items is List) {
+        count += items.length;
+      }
+    }
+    return count;
+  }
+
+  Future<void> _syncCartSilently(
+    BuildContext context,
+    int expectedVersion,
+  ) async {
+    if (expectedVersion != _mutationVersion || _deletingCartIds.isNotEmpty) {
+      return;
+    }
+    try {
+      final CartResponse cartResponseList =
+          await CartRepository().getCartResponseList(user_id.$);
+      if (expectedVersion != _mutationVersion || _deletingCartIds.isNotEmpty) {
+        return;
+      }
+      if (cartResponseList.data != null && cartResponseList.data!.isNotEmpty) {
+        _shopList = cartResponseList.data!;
+        _shopResponse = cartResponseList;
+        _cartTotalString = _formatAmount(_shopResponse?.grandTotal);
+      } else {
+        _shopList = [];
+        _shopResponse = cartResponseList;
+        _cartTotal = 0.0;
+        final String? rawTotal = cartResponseList.grandTotal;
+        _cartTotalString = (rawTotal != null && rawTotal.trim().isNotEmpty)
+            ? _formatAmount(rawTotal)
+            : "${SystemConfig.systemCurrency?.symbol ?? ''}0.00";
+      }
+      _hasError = false;
+      _errorMessage = null;
+      _isInitial = false;
+      notifyListeners();
+      if (context.mounted) {
+        getCartCount(context);
+      }
+    } catch (e) {
+      debugPrint("CartProvider._syncCartSilently error: $e");
+    }
+  }
+
+  Future<void> confirmDelete(BuildContext context, String cartId) async {
+    final int? parsedCartId = int.tryParse(cartId);
+    if (parsedCartId == null || _deletingCartIds.contains(parsedCartId)) {
+      return;
+    }
+
+    int? removedSellerIndex;
+    int? removedItemIndex;
+    dynamic removedShop;
+    dynamic removedItem;
+    String? previousSellerSubTotal;
+    final String? previousGrandTotal = _shopResponse?.grandTotal;
+    final String previousCartTotalString = _cartTotalString;
+    final double previousCartTotal = _cartTotal;
+    final CartCounter? cartCounter = context.mounted
+        ? Provider.of<CartCounter>(context, listen: false)
+        : null;
+    final int? previousBadgeCount = cartCounter?.cartCounter;
+
+    for (int s = 0; s < _shopList.length; s++) {
+      final items = _shopList[s].cartItems;
+      if (items is! List) continue;
+      final int idx = items.indexWhere((item) => item.id == parsedCartId);
+      if (idx != -1) {
+        removedSellerIndex = s;
+        removedItemIndex = idx;
+        removedShop = _shopList[s];
+        removedItem = items[idx];
+        previousSellerSubTotal = _shopList[s].subTotal;
+        break;
+      }
+    }
+
+    _deletingCartIds.add(parsedCartId);
+    final int currentVersion = ++_mutationVersion;
+
+    // Optimistically remove item and recalculate totals immediately without page reload.
+    if (removedSellerIndex != null && removedItemIndex != null) {
+      final double itemPrice = _parsePriceNumber(removedItem.price) ?? 0.0;
+      final double itemTax = _parsePriceNumber(removedItem.tax) ?? 0.0;
+      final double delta = itemPrice + itemTax;
+
+      final List items = _shopList[removedSellerIndex].cartItems;
+      items.removeAt(removedItemIndex);
+
+      if (items.isEmpty) {
+        _shopList.removeAt(removedSellerIndex);
+      } else {
+        final double? prevSub = _parsePriceNumber(previousSellerSubTotal);
+        if (prevSub != null) {
+          _shopList[removedSellerIndex].subTotal = _replacePriceAmount(
+            previousSellerSubTotal,
+            prevSub - delta,
+          );
+        }
+      }
+
+      if (_shopList.isEmpty) {
+        _cartTotal = 0.0;
+        final String zeroFormatted =
+            _replacePriceAmount(previousCartTotalString, 0.0);
+        _cartTotalString = zeroFormatted;
+        if (_shopResponse != null) {
+          _shopResponse!.grandTotal =
+              _replacePriceAmount(previousGrandTotal, 0.0);
+        }
+      } else {
+        final double? prevGrand = _parsePriceNumber(
+          previousGrandTotal ?? previousCartTotalString,
+        );
+        if (prevGrand != null) {
+          final double nextGrand =
+              (prevGrand - delta).clamp(0.0, double.infinity);
+          if (_shopResponse != null && previousGrandTotal != null) {
+            _shopResponse!.grandTotal =
+                _replacePriceAmount(previousGrandTotal, nextGrand);
+            _cartTotalString = _formatAmount(_shopResponse!.grandTotal);
+          } else {
+            _cartTotalString =
+                _replacePriceAmount(previousCartTotalString, nextGrand);
+          }
+        }
+      }
+
+      cartCounter?.setCount(_totalCartItemsCount());
+      notifyListeners();
+    }
+
+    void rollbackOptimisticDelete() {
+      if (removedSellerIndex == null || removedItemIndex == null) return;
+      final int existingShopIndex = _shopList.indexOf(removedShop);
+      if (existingShopIndex == -1) {
+        final int insertShopAt =
+            removedSellerIndex.clamp(0, _shopList.length);
+        final List items = removedShop.cartItems;
+        if (!items.any((item) => item.id == parsedCartId)) {
+          items.insert(0, removedItem);
+        }
+        removedShop.subTotal = previousSellerSubTotal;
+        _shopList.insert(insertShopAt, removedShop);
+      } else {
+        final List items = _shopList[existingShopIndex].cartItems;
+        final int insertAt = removedItemIndex.clamp(0, items.length);
+        if (!items.any((item) => item.id == parsedCartId)) {
+          items.insert(insertAt, removedItem);
+        }
+        if (currentVersion == _mutationVersion) {
+          _shopList[existingShopIndex].subTotal = previousSellerSubTotal;
+        }
+      }
+      if (currentVersion == _mutationVersion) {
+        if (_shopResponse != null) {
+          _shopResponse!.grandTotal = previousGrandTotal;
+        }
+        _cartTotal = previousCartTotal;
+        _cartTotalString = previousCartTotalString;
+        if (previousBadgeCount != null) {
+          cartCounter?.setCount(previousBadgeCount);
+        }
+      } else {
+        cartCounter?.setCount(_totalCartItemsCount());
+      }
+      notifyListeners();
+    }
+
+    try {
+      final cartDeleteResponse = await CartRepository().getCartDeleteResponse(
+        parsedCartId,
+      );
+
       if (cartDeleteResponse.result == true) {
-        reset();
-        await fetchData(context);
+        ToastComponent.showDialog(cartDeleteResponse.message);
+        _deletingCartIds.remove(parsedCartId);
+        if (_deletingCartIds.isEmpty && context.mounted) {
+          await _syncCartSilently(context, _mutationVersion);
+        }
+      } else {
+        _deletingCartIds.remove(parsedCartId);
+        rollbackOptimisticDelete();
+        ToastComponent.showDialog(cartDeleteResponse.message);
       }
     } catch (_) {
+      _deletingCartIds.remove(parsedCartId);
+      rollbackOptimisticDelete();
       ToastComponent.showDialog(
         app_language_rtl.$ == true
             ? "تعذر حذف المنتج، حاول مرة أخرى"
@@ -400,6 +607,7 @@ class CartProvider extends ChangeNotifier {
   }
 
   void reset() {
+    _mutationVersion++;
     _shopList.clear();
     _isInitial = true;
     _hasError = false;

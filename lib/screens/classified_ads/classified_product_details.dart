@@ -17,9 +17,10 @@ import 'package:active_ecommerce_cms_demo_app/screens/common_webview_screen.dart
 import 'package:active_ecommerce_cms_demo_app/ui_elements/classified_product_mini_card.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:expandable/expandable.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/app_snackbar.dart';
 import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:photo_view/photo_view.dart';
@@ -30,9 +31,9 @@ import 'package:active_ecommerce_cms_demo_app/custom/lang_text.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/classified_product_repository.dart';
 
 class ClassifiedAdsDetails extends StatefulWidget {
-  String slug;
+  final String slug;
 
-  ClassifiedAdsDetails({super.key, required this.slug});
+  const ClassifiedAdsDetails({super.key, required this.slug});
 
   @override
   _ClassifiedAdsDetailsState createState() => _ClassifiedAdsDetailsState();
@@ -53,15 +54,11 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
 
   double _scrollPosition = 0.0;
 
-  Animation? _colorTween;
   late AnimationController _ColorAnimationController;
 
   final CarouselSliderController _carouselController = CarouselSliderController();
 
   //init values
-
-  final bool _isInWishList = false;
-  var _productDetailsFetched = false;
   ClassifiedProductDetailsResponseDatum? _productDetails;
 
   final _productImageList = [];
@@ -81,49 +78,66 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
     super.dispose();
   }
 
-  fetchAll() {
-    fetchProductDetails();
-
-    fetchRelatedProducts();
+  Future<void> fetchAll() async {
+    await Future.wait<void>([
+      fetchProductDetails(),
+      fetchRelatedProducts(),
+    ]);
   }
 
-  fetchProductDetails() async {
-    var productDetailsResponse = await ClassifiedProductRepository().getClassifiedProductsDetails(widget.slug);
-    if (!mounted) return;
+  Future<void> fetchProductDetails() async {
+    try {
+      var productDetailsResponse = await ClassifiedProductRepository().getClassifiedProductsDetails(widget.slug);
+      if (!mounted) return;
 
-    if (productDetailsResponse.data!.isNotEmpty) {
-      _productDetails = productDetailsResponse.data!.first;
-      for (var element in _productDetails!.photos!.data!) {
-        _productImageList.add(element.url);
+      final list = productDetailsResponse.data ?? [];
+      if (list.isNotEmpty) {
+        _productDetails = list.first;
+        _productImageList.clear();
+        for (var element in _productDetails?.photos?.data ?? const []) {
+          if ((element.url ?? '').isNotEmpty) {
+            _productImageList.add(element.url);
+          }
+        }
+      }
+
+      setState(() {});
+    } catch (e) {
+      debugPrint('Failed to load classified product details: $e');
+    }
+  }
+
+  Future<void> fetchRelatedProducts() async {
+    try {
+      var relatedProductResponse = await ClassifiedProductRepository().getClassifiedOtherAds(slug: widget.slug);
+      if (!mounted) return;
+
+      _relatedProducts
+        ..clear()
+        ..addAll(relatedProductResponse.data ?? []);
+      _relatedProductInit = true;
+
+      setState(() {});
+    } catch (e) {
+      debugPrint('Failed to load related classified ads: $e');
+      if (mounted) {
+        setState(() => _relatedProductInit = true);
       }
     }
-
-    setState(() {});
   }
 
-  fetchRelatedProducts() async {
-    var relatedProductResponse = await ClassifiedProductRepository().getClassifiedOtherAds(slug: widget.slug);
-    if (!mounted) return;
-
-    _relatedProducts.addAll(relatedProductResponse.data!);
-    // print(_relatedProducts.length.toString() + "ddd");
-    _relatedProductInit = true;
-
-    setState(() {});
-  }
-
-  reset() {
+  void reset() {
     _currentImage = 0;
     _productImageList.clear();
     _relatedProducts.clear();
-    _productDetailsFetched = false;
+    _relatedProductInit = false;
     _productDetails = null;
     setState(() {});
   }
 
   Future<void> _onPageRefresh() async {
     reset();
-    fetchAll();
+    await fetchAll();
   }
 
   onCopyTap(StateSetter dialogSetState, BuildContext dialogContext) {
@@ -177,9 +191,18 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
                           ),
                           onPressed: () {
                             onCopyTap(setState, dialogContext);
-                            // todo:: copy to clip board
-                            // Share.(
-                            //     text: _productDetails!.link);
+                            final link = _productDetails?.link ?? '';
+                            if (link.isNotEmpty) {
+                              Clipboard.setData(ClipboardData(text: link)).then((_) {
+                                if (!dialogContext.mounted) return;
+                                AppSnackBar.success(
+                                  "تم نسخ الرابط",
+                                  context: dialogContext,
+                                  icon: Icons.link_rounded,
+                                  duration: const Duration(seconds: 2),
+                                );
+                              });
+                            }
                           },
                         ),
                       ),
@@ -262,11 +285,6 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
       duration: Duration(seconds: 0),
     );
 
-    _colorTween = ColorTween(
-      begin: Colors.transparent,
-      end: Colors.white,
-    ).animate(_ColorAnimationController);
-
     _mainScrollController.addListener(() {
       if (!mounted || !_mainScrollController.hasClients) return;
       _scrollPosition = _mainScrollController.position.pixels;
@@ -296,12 +314,11 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
 
   @override
   Widget build(BuildContext context) {
-    final double statusBarHeight = MediaQuery.of(context).padding.top;
-
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         extendBody: true,
+        backgroundColor: MyTheme.mainColor,
         body: RefreshIndicator(
           color: MyTheme.accent_color,
           backgroundColor: Colors.white,
@@ -507,8 +524,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
                                 url: "${AppConfig.RAW_BASE_URL}/mobile-page/seller-policy",
                                 page_name: AppLocalizations.of(
                                   context,
-                                )!
-                                    .seller_policy_ucf,
+                                ).seller_policy_ucf,
                               );
                             },
                           ),
@@ -556,8 +572,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
                                 url: "${AppConfig.RAW_BASE_URL}/mobile-page/return-policy",
                                 page_name: AppLocalizations.of(
                                   context,
-                                )!
-                                    .return_policy_ucf,
+                                ).return_policy_ucf,
                               );
                             },
                           ),
@@ -605,8 +620,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
                                 url: "${AppConfig.RAW_BASE_URL}/mobile-page/support-policy",
                                 page_name: AppLocalizations.of(
                                   context,
-                                )!
-                                    .support_policy_ucf,
+                                ).support_policy_ucf,
                               );
                             },
                           ),
@@ -627,8 +641,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
                               Text(
                                 AppLocalizations.of(
                                   context,
-                                )!
-                                    .support_policy_ucf,
+                                ).support_policy_ucf,
                                 style: TextStyle(
                                   color: MyTheme.dark_font_grey,
                                   fontSize: 13,
@@ -682,14 +695,14 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
       crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisAlignment: MainAxisAlignment.start,
       children: [
-        Icon(Icons.location_on_outlined, size: 24),
-        SizedBox(width: 10),
-        SizedBox(
-          width: DeviceInfo(context).width! / 1.4,
+        const Icon(Icons.location_on_outlined, size: 22, color: MyTheme.accent_color),
+        const SizedBox(width: 10),
+        Expanded(
           child: Text(
-            _productDetails!.location!,
-            maxLines: 1,
-            style: TextStyle(fontSize: 12, color: MyTheme.dark_font_grey),
+            _productDetails?.location ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: MyTheme.dark_font_grey),
           ),
         ),
       ],
@@ -697,14 +710,14 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
   }
 
   Widget buildContractContainer(BuildContext context) {
+    final phone = (_productDetails?.phone ?? '').trim();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisAlignment: MainAxisAlignment.start,
       children: [
-        Icon(Icons.phone, size: 24),
-        SizedBox(width: 10),
-        SizedBox(
-          width: DeviceInfo(context).width! / 2,
+        const Icon(Icons.phone_outlined, size: 22, color: MyTheme.accent_color),
+        const SizedBox(width: 10),
+        Expanded(
           child: InkWell(
             onTap: () {
               showPhone = !showPhone;
@@ -713,22 +726,32 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Text(
-                showPhone ? _productDetails!.phone! : "01XXXXXXXXX",
-                style: TextStyle(fontSize: 12, color: MyTheme.dark_font_grey),
+                showPhone ? (phone.isNotEmpty ? phone : '-') : "01XXXXXXXXX",
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: MyTheme.dark_font_grey,
+                ),
               ),
             ),
           ),
         ),
-        Spacer(),
         Material(
-          elevation: 8,
+          elevation: 2,
           color: MyTheme.accent_color,
           borderRadius: BorderRadius.circular(50),
           child: IconButton(
-            onPressed: () {
-              launchUrl(Uri.parse("tel://${_productDetails!.phone}"));
-            },
-            icon: Icon(Icons.phone_forwarded, color: MyTheme.white),
+            onPressed: phone.isEmpty
+                ? null
+                : () async {
+                    try {
+                      final uri = Uri(scheme: 'tel', path: phone);
+                      await launchUrl(uri);
+                    } catch (e) {
+                      debugPrint('Failed to launch tel URI: $e');
+                    }
+                  },
+            icon: const Icon(Icons.phone_forwarded, color: MyTheme.white),
           ),
         ),
       ],
@@ -901,7 +924,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
   }
 
   buildBrandRow() {
-    return _productDetails!.brand!.id! > 0
+    return (_productDetails?.brand?.id ?? 0) > 0
         ? InkWell(
             onTap: () {
               Navigator.push(
@@ -1026,7 +1049,7 @@ class _ClassifiedAdsDetailsState extends State<ClassifiedAdsDetails>
           itemBuilder: (context, index) {
             return ClassifiedMiniProductCard(
               id: _relatedProducts[index].id,
-              slug: widget.slug,
+              slug: _relatedProducts[index].slug ?? '',
               image: _relatedProducts[index].thumbnailImage,
               name: _relatedProducts[index].name,
               unit_price: _relatedProducts[index].unitPrice,

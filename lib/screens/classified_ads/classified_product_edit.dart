@@ -32,7 +32,6 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   bool _generalExpanded = true;
   bool _mediaExpanded = false;
   bool _priceExpanded = false;
-  final bool _descriptionExpanded = false;
   final FocusNode _focusNode = FocusNode();
   bool _hasFocus = false;
 
@@ -71,6 +70,20 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   @override
+  void dispose() {
+    _focusNode.dispose();
+    productNameEditTextController.dispose();
+    unitEditTextController.dispose();
+    tagEditTextController.dispose();
+    locationTextController.dispose();
+    metaTitleTextController.dispose();
+    metaDescriptionEditTextController.dispose();
+    videoLinkController.dispose();
+    unitPriceEditTextController.dispose();
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     setConstDropdownValues();
@@ -102,6 +115,7 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   void setConstDropdownValues() {
+    videoType.clear();
     videoType.addAll([
       CommonDropDownItem("youtube", AppLocalizations.of(context).youtube_ucf),
       CommonDropDownItem(
@@ -128,28 +142,40 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   Future<void> getCategories() async {
-    var categoryResponse = await ProductRepository().getCategoryRes();
-    for (var element in categoryResponse.data!) {
-      var model = CommonDropDownItemWithChild(
-        key: element.id.toString(),
-        value: element.name,
-        level: element.level,
-        children: setChildCategory(element.child!),
-      );
-      categories.add(model);
+    try {
+      categories.clear();
+      var categoryResponse = await ProductRepository().getCategoryRes();
+      if (!mounted) return;
+      for (var element in categoryResponse.data ?? const []) {
+        var model = CommonDropDownItemWithChild(
+          key: element.id.toString(),
+          value: element.name,
+          level: element.level,
+          children: setChildCategory(element.child ?? const []),
+        );
+        categories.add(model);
+      }
+      if (categories.isNotEmpty) {
+        selectedCategory = categories.first;
+      }
+      setState(() {});
+    } catch (e) {
+      debugPrint('Failed to load categories for classified edit: $e');
     }
-    if (categories.isNotEmpty) {
-      selectedCategory = categories.first;
-    }
-    setState(() {});
   }
 
   Future<void> getBrands() async {
-    var brandsRes = await BrandRepository().getAllBrands();
-    for (var element in brandsRes.data!) {
-      brands.add(CommonDropDownItem("${element.id}", element.name));
+    try {
+      brands.clear();
+      var brandsRes = await BrandRepository().getAllBrands();
+      if (!mounted) return;
+      for (var element in brandsRes.data ?? const []) {
+        brands.add(CommonDropDownItem("${element.id}", element.name));
+      }
+      setState(() {});
+    } catch (e) {
+      debugPrint('Failed to load brands for classified edit: $e');
     }
-    setState(() {});
   }
 
   bool requiredFieldVerification() {
@@ -187,14 +213,7 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   var tagMap = [];
 
   void setProductPhotoValue() {
-    photos = "";
-    for (int i = 0; i < productGalleryImages.length; i++) {
-      if (i != (productGalleryImages.length - 1)) {
-        photos = "$photos ${productGalleryImages[i].id},";
-      } else {
-        photos = "$photos ${productGalleryImages[i].id}";
-      }
-    }
+    photos = productGalleryImages.map((img) => '${img.id}').join(',');
   }
 
   Future<void> setProductValues() async {
@@ -210,7 +229,7 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
       tagMap.add(jsonEncode({"value": '$element'}));
     }
     if (productDescriptionKey.currentState != null) {
-      description = await productDescriptionKey.currentState!.getText() ?? "";
+      description = await productDescriptionKey.currentState!.getText();
     }
 
     setProductPhotoValue();
@@ -227,50 +246,58 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   Future<void> submit() async {
+    await setProductValues();
+    if (!mounted) return;
     if (!requiredFieldVerification()) {
       return;
     }
 
     Loading.show(context);
+    try {
+      Map<String, dynamic> postValue = {
+        "name": productName,
+        "added_by": "customer",
+        "category_id": categoryId,
+        "brand_id": brandId,
+        "unit": unit,
+        "condition": selectedCondition,
+        "location": location,
+        "tags": [tagMap.toString()],
+        "description": description,
+        "photos": photos,
+        "thumbnail_img": thumbnailImg,
+        "video_provider": videoProvider,
+        "video_link": videoLink,
+        "pdf": pdf,
+        "unit_price": unitPrice,
+        "meta_title": metaTitle,
+        "meta_description": metaDescription,
+        "meta_img": metaImg,
+      };
 
-    await setProductValues();
+      var postBody = jsonEncode(postValue);
 
-    Map<String, dynamic> postValue = {
-      "name": productName,
-      "added_by": "customer",
-      "category_id": categoryId,
-      "brand_id": brandId,
-      "unit": unit,
-      "condition": selectedCondition,
-      "location": location,
-      "tags": [tagMap.toString()],
-      "description": description,
-      "photos": photos,
-      "thumbnail_img": thumbnailImg,
-      "video_provider": videoProvider,
-      "video_link": videoLink,
-      "pdf": pdf,
-      "unit_price": unitPrice,
-      "meta_title": metaTitle,
-      "meta_description": metaDescription,
-      "meta_img": metaImg,
-    };
+      var response = await ClassifiedProductRepository().updateCustomerProductResponse(postBody, widget.productId, lang);
 
-    var postBody = jsonEncode(postValue);
+      Loading.close();
+      if (!mounted) return;
 
-    var response = await ClassifiedProductRepository().updateCustomerProductResponse(postBody, widget.productId, lang);
-
-    Loading.close();
-
-    if (response.result) {
-      ToastComponent.showDialog(response.message);
-      Navigator.pop(context, true);
-    } else {
-      dynamic errorMessages = response.message;
-      if (errorMessages is String) {
-        ToastComponent.showDialog(errorMessages);
-      } else if (errorMessages is List) {
-        ToastComponent.showDialog(errorMessages.join(", "));
+      if (response.result == true) {
+        ToastComponent.showDialog(response.message);
+        Navigator.pop(context, true);
+      } else {
+        dynamic errorMessages = response.message;
+        if (errorMessages is String) {
+          ToastComponent.showDialog(errorMessages);
+        } else if (errorMessages is List) {
+          ToastComponent.showDialog(errorMessages.join(", "));
+        }
+      }
+    } catch (e) {
+      Loading.close();
+      debugPrint('Failed to update classified product: $e');
+      if (mounted) {
+        ToastComponent.showDialog(AppLocalizations.of(context).network_error);
       }
     }
   }
@@ -285,17 +312,20 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
     return Directionality(
       textDirection: app_language_rtl.$! ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
+        backgroundColor: MyTheme.mainColor,
         appBar: AppBar(
           elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
           title: Text(
-            AppLocalizations.of(context).add_new_classified_product_ucf,
+            AppLocalizations.of(context).edit_ucf,
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
               color: MyTheme.dark_font_grey,
             ),
           ),
-          backgroundColor: MyTheme.white,
+          backgroundColor: MyTheme.mainColor,
           leading: UsefulElements.backButton(context),
         ),
         body: buildBody(),
@@ -321,46 +351,55 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   Widget buildGeneral() {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _generalExpanded = !_generalExpanded;
-        });
-      },
-      child: Material(
-        elevation: 10,
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color.fromRGBO(255, 255, 255, 0),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: const Color.fromRGBO(255, 255, 255, 0),
-              width: 0.0,
-            ),
-            boxShadow: [BoxShadow(color: MyTheme.white)],
+    return Container(
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: MyTheme.light_grey.withValues(alpha: 0.85)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          padding: const EdgeInsets.only(top: 10, left: 5, right: 5),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           alignment: Alignment.topCenter,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppLocalizations.of(context).general_ucf,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: MyTheme.dark_font_grey,
-                      fontWeight: FontWeight.bold,
-                    ),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  setState(() {
+                    _generalExpanded = !_generalExpanded;
+                  });
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).general_ucf,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: MyTheme.dark_font_grey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        _generalExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_left_rounded,
+                        size: 22,
+                        color: MyTheme.dark_font_grey,
+                      ),
+                    ],
                   ),
-                  Icon(
-                    _generalExpanded ? Icons.keyboard_arrow_down : Icons.navigate_next_rounded,
-                    size: 20,
-                    color: MyTheme.dark_font_grey,
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 10),
               Visibility(
@@ -499,45 +538,54 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   buildMedia() {
-    return GestureDetector(
-      onTap: () {
-        _mediaExpanded = !_mediaExpanded;
-        setState(() {});
-      },
-      child: Material(
-        elevation: 10,
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color.fromRGBO(255, 255, 255, 0),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: const Color.fromRGBO(255, 255, 255, 0),
-              width: 0.0,
-            ),
-            boxShadow: [BoxShadow(color: MyTheme.white)],
+    return Container(
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: MyTheme.light_grey.withValues(alpha: 0.85)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          padding: EdgeInsets.only(top: 10, left: 5, right: 5),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           alignment: Alignment.topCenter,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppLocalizations.of(context).media_ucf,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: MyTheme.dark_font_grey,
-                      fontWeight: FontWeight.bold,
-                    ),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  _mediaExpanded = !_mediaExpanded;
+                  setState(() {});
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).media_ucf,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: MyTheme.dark_font_grey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        _mediaExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_left_rounded,
+                        size: 22,
+                        color: MyTheme.dark_font_grey,
+                      ),
+                    ],
                   ),
-                  Icon(
-                    _mediaExpanded ? Icons.keyboard_arrow_down : Icons.navigate_next_rounded,
-                    size: 20,
-                    color: MyTheme.dark_font_grey,
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 10),
               Visibility(
@@ -854,45 +902,54 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
   }
 
   buildPrice() {
-    return GestureDetector(
-      onTap: () {
-        _priceExpanded = !_priceExpanded;
-        setState(() {});
-      },
-      child: Material(
-        elevation: 10,
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color.fromRGBO(255, 255, 255, 0),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: const Color.fromRGBO(255, 255, 255, 0),
-              width: 0.0,
-            ),
-            boxShadow: [BoxShadow(color: MyTheme.white)],
+    return Container(
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: MyTheme.light_grey.withValues(alpha: 0.85)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          padding: EdgeInsets.only(top: 10, left: 5, right: 5),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           alignment: Alignment.topCenter,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppLocalizations.of(context).auction_price_ucf,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: MyTheme.dark_font_grey,
-                      fontWeight: FontWeight.bold,
-                    ),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  _priceExpanded = !_priceExpanded;
+                  setState(() {});
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).auction_price_ucf,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: MyTheme.dark_font_grey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        _priceExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_left_rounded,
+                        size: 22,
+                        color: MyTheme.dark_font_grey,
+                      ),
+                    ],
                   ),
-                  Icon(
-                    _priceExpanded ? Icons.keyboard_arrow_down : Icons.navigate_next_rounded,
-                    size: 20,
-                    color: MyTheme.dark_font_grey,
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 10),
               Visibility(
@@ -969,24 +1026,26 @@ class _ClassifiedProductEditState extends State<ClassifiedProductEdit> with Safe
                         metaImage,
                       ),
                       itemSpacer(),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: TextButton(
-                          style: ButtonStyle(
-                            backgroundColor: WidgetStateProperty.all(
-                              MyTheme.accent_color,
-                            ),
-                            shape: WidgetStateProperty.all<RoundedRectangleBorder>(
-                              RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6.0),
-                                side: BorderSide(color: Colors.red),
-                              ),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: MyTheme.accent_color,
+                            foregroundColor: MyTheme.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           onPressed: submit,
                           child: Text(
                             AppLocalizations.of(context).save_product_ucf,
-                            style: TextStyle(color: Colors.white),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),

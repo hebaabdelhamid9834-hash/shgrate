@@ -10,6 +10,7 @@ import 'package:active_ecommerce_cms_demo_app/middlewares/banned_user.dart';
 import 'package:active_ecommerce_cms_demo_app/repositories/api-request.dart';
 
 import 'package:active_ecommerce_cms_demo_app/data_model/reorder_response.dart';
+import 'package:http/http.dart' as http;
 
 class OrderRepository {
   Future<dynamic> getOrderList(
@@ -45,12 +46,14 @@ class OrderRepository {
     String url = ("${AppConfig.BASE_URL}/re-order/$id");
 
     final response = await ApiRequest.get(
-        url: url,
-        headers: {
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
-        },
-        middleware: BannedUser());
+      url: url,
+      headers: {
+        "Authorization": "Bearer ${access_token.$ ?? ''}",
+        "App-Language": app_language.$ ?? 'ar',
+        "System-Key": AppConfig.system_key,
+      },
+      middleware: BannedUser(),
+    );
     return reOrderResponseFromJson(response.body);
   }
 
@@ -58,13 +61,26 @@ class OrderRepository {
     String url = "${AppConfig.BASE_URL}/order/cancel/$id";
 
     final response = await ApiRequest.get(
-        url: url,
-        headers: {
-          "Authorization": "Bearer ${access_token.$}",
-          "App-Language": app_language.$!,
-        },
-        middleware: BannedUser());
+      url: url,
+      headers: {
+        "Authorization": "Bearer ${access_token.$ ?? ''}",
+        "App-Language": app_language.$ ?? 'ar',
+        "System-Key": AppConfig.system_key,
+      },
+      middleware: BannedUser(),
+    );
     return commonResponseFromJson(response.body);
+  }
+
+  Future<http.Response> downloadInvoice({required int id}) async {
+    final uri = Uri.parse("${AppConfig.BASE_URL}/invoice/download/$id");
+    final headers = <String, String>{
+      "Authorization": "Bearer ${access_token.$ ?? ''}",
+      "App-Language": app_language.$ ?? 'ar',
+      "System-Key": AppConfig.system_key,
+      ...currencyHeader,
+    };
+    return http.get(uri, headers: headers).timeout(const Duration(seconds: 30));
   }
 
   Future<dynamic> getOrderItems({int? id = 0}) async {

@@ -3,21 +3,28 @@ import 'dart:isolate';
 import 'dart:ui';
 
 import 'package:active_ecommerce_cms_demo_app/app_config.dart';
+import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 import 'package:active_ecommerce_cms_demo_app/custom/toast_component.dart';
 import 'package:active_ecommerce_cms_demo_app/helpers/shared_value_helper.dart';
+import 'package:active_ecommerce_cms_demo_app/l10n/l10n.dart';
+import 'package:active_ecommerce_cms_demo_app/my_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_downloader/flutter_downloader.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:active_ecommerce_cms_demo_app/custom/safe_state_mixin.dart';
 
-class PurchasedDigitalProductCard extends StatefulWidget
-    with WidgetsBindingObserver {
+class PurchasedDigitalProductCard extends StatefulWidget {
   final int? id;
   final String? image;
   final String? name;
 
-  PurchasedDigitalProductCard({super.key, this.id, this.image, this.name});
+  const PurchasedDigitalProductCard({
+    super.key,
+    this.id,
+    this.image,
+    this.name,
+  });
 
   @override
   _PurchasedDigitalProductCardState createState() =>
@@ -25,8 +32,24 @@ class PurchasedDigitalProductCard extends StatefulWidget
 }
 
 class _PurchasedDigitalProductCardState
-    extends State<PurchasedDigitalProductCard> with SafeSetStateMixin<PurchasedDigitalProductCard>{
+    extends State<PurchasedDigitalProductCard>
+    with SafeSetStateMixin<PurchasedDigitalProductCard> {
   final ReceivePort _port = ReceivePort();
+  bool _isDownloading = false;
+  String? _activeTaskId;
+
+  bool _hasValidImageUrl(String? url) {
+    final trimmed = (url ?? '').trim();
+    if (trimmed.isEmpty) return false;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return false;
+    }
+    final normalized = trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+    if (normalized.endsWith('/public')) return false;
+    return Uri.tryParse(trimmed) != null;
+  }
 
   @pragma('vm:entry-point')
   static void downloadCallback(String id, int status, int progress) {
@@ -38,15 +61,31 @@ class _PurchasedDigitalProductCardState
   @override
   void initState() {
     super.initState();
+    IsolateNameServer.removePortNameMapping('downloader_send_port');
     IsolateNameServer.registerPortWithName(
-        _port.sendPort, 'downloader_send_port');
+      _port.sendPort,
+      'downloader_send_port',
+    );
     _port.listen((dynamic data) {
-      if (data[2] >= 100) {
+      if (!mounted || data is! List || data.length < 3) return;
+      final taskId = data[0]?.toString();
+      final progress = data[2] is int ? data[2] as int : 0;
+      if (_activeTaskId != null && taskId != _activeTaskId) return;
+
+      if (progress >= 100) {
+        setState(() {
+          _isDownloading = false;
+          _activeTaskId = null;
+        });
+        final isRtl = app_language_rtl.$ ?? true;
         ToastComponent.showDialog(
-          "File has downloaded successfully.",
+          isRtl
+              ? 'تم تنزيل الملف بنجاح'
+              : 'File has downloaded successfully.',
         );
+      } else {
+        setState(() {});
       }
-      setState(() {});
     });
     FlutterDownloader.registerCallback(downloadCallback);
   }
@@ -54,70 +93,117 @@ class _PurchasedDigitalProductCardState
   @override
   void dispose() {
     IsolateNameServer.removePortNameMapping('downloader_send_port');
+    _port.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final isRtl = app_language_rtl.$ ?? true;
+
     return Container(
-      // decoration: BoxDecoration(color: Colors.white),
+      decoration: BoxDecoration(
+        color: MyTheme.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: MyTheme.light_grey),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           AspectRatio(
             aspectRatio: 1,
-            child: SizedBox(
-              width: double.infinity,
-              child: ClipRRect(
-                clipBehavior: Clip.hardEdge,
-                borderRadius: BorderRadius.circular(10),
-                child: FadeInImage.assetNetwork(
-                  placeholder: 'assets/placeholder.png',
-                  image: widget.image ?? 'assets/placeholder.png',
-                  fit: BoxFit.cover,
-                  imageErrorBuilder: (_, __, ___) => Image.asset(
-                    'assets/placeholder.png',
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
+            child: Container(
+              color: MyTheme.mainColor.withValues(alpha: 0.45),
+              child: _hasValidImageUrl(widget.image)
+                  ? FadeInImage.assetNetwork(
+                      placeholder: 'assets/placeholder.png',
+                      image: widget.image!.trim(),
+                      fit: BoxFit.cover,
+                      imageErrorBuilder: (_, __, ___) => Image.asset(
+                        'assets/placeholder.png',
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : Image.asset(
+                      'assets/placeholder.png',
+                      fit: BoxFit.cover,
+                    ),
             ),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(0, 12, 0, 0),
-            child: Text(
-              widget.name ?? 'No name',
-              overflow: TextOverflow.ellipsis,
-              maxLines: 2,
-              style: TextStyle(
-                color: Color(0xff6B7377),
-                fontSize: 12,
-                height: 1.2,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ),
-          InkWell(
-            onTap: requestDownload,
-            child: Container(
-              height: 24,
-              width: 170,
-              margin: EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                color: Color(0xffE5411C),
-                borderRadius: BorderRadius.circular(3.0),
-              ),
-              child: Center(
-                child: Text(
-                  'Download',
-                  style: TextStyle(
-                    fontFamily: 'Public Sans',
-                    fontSize: 10,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                    height: 1.8,
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 34,
+                  child: Text(
+                    widget.name ?? '',
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    style: TextStyle(
+                      color: MyTheme.dark_font_grey,
+                      fontSize: 12.5,
+                      height: 1.32,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 36,
+                  child: Material(
+                    color: MyTheme.accent_color,
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: _isDownloading ? null : requestDownload,
+                      child: Center(
+                        child: _isDownloading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    MyTheme.white,
+                                  ),
+                                ),
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.download_rounded,
+                                    color: MyTheme.white,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isRtl ? 'تنزيل' : 'Download',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: MyTheme.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -126,9 +212,16 @@ class _PurchasedDigitalProductCardState
   }
 
   Future<void> requestDownload() async {
-    final folder = await createFolder();
+    if (widget.id == null || _isDownloading) return;
+
+    HapticFeedback.lightImpact();
+    setState(() {
+      _isDownloading = true;
+    });
+
     try {
-      await FlutterDownloader.enqueue(
+      final folder = await createFolder();
+      final taskId = await FlutterDownloader.enqueue(
         url: '${AppConfig.BASE_URL}/purchased-products/download/${widget.id}',
         saveInPublicStorage: false,
         savedDir: folder,
@@ -138,21 +231,34 @@ class _PurchasedDigitalProductCardState
           "System-Key": AppConfig.system_key,
         },
       );
+      if (mounted) {
+        setState(() {
+          _activeTaskId = taskId;
+        });
+      }
     } catch (e) {
-      print("Error: ${e.toString()}");
+      debugPrint("Download error: $e");
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+        });
+        ToastComponent.showDialog(AppLocalizations.of(context).network_error);
+      }
     }
   }
 
   Future<String> createFolder() async {
     final dirPath = Platform.isIOS
         ? (await getApplicationDocumentsDirectory()).path
-        : "storage/emulated/0/Download/";
+        : "/storage/emulated/0/Download/";
 
     final dir = Directory(dirPath);
 
-    final status = await Permission.storage.status;
-    if (!status.isGranted) {
-      await Permission.storage.request();
+    if (!Platform.isIOS) {
+      final status = await Permission.storage.status;
+      if (!status.isGranted) {
+        await Permission.storage.request();
+      }
     }
     if (await dir.exists()) {
       return dir.path;
